@@ -1,5 +1,7 @@
-/backend/package-lock.json
 /backend/.env
 agent.md
-/frontend/package-lock.json
+/backend/node_modules
+/frontend/node_modules`
 
+# Installed dependencies
+node_modules/
