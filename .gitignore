@@ -1,6 +1,5 @@
 /backend/.env
-/backend/node_modules
-/frontend/node_modules`
+/frontend/.env
 
-# Installed dependencies
 node_modules/
+dist/
