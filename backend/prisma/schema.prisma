@@ -1,0 +1,66 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  STUDENT
+  TEACHER
+}
+
+model User {
+  id           String        @id @default(uuid()) @db.Uuid
+  googleSub    String        @unique @map("google_sub") @db.VarChar(255)
+  email        String        @unique @db.VarChar(320)
+  name         String        @db.VarChar(160)
+  avatarUrl    String?       @map("avatar_url") @db.Text
+  role         UserRole      @default(STUDENT)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  sessions     AuthSession[]
+  classrooms   Classroom[]   @relation("ClassroomOwner")
+  memberships  ClassroomMember[]
+
+  @@map("users")
+}
+
+model AuthSession {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("auth_sessions")
+}
+
+model Classroom {
+  id          String            @id @default(uuid()) @db.Uuid
+  name        String            @db.VarChar(120)
+  description String?           @db.VarChar(1000)
+  ownerId     String            @map("owner_id") @db.Uuid
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  owner       User              @relation("ClassroomOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  members     ClassroomMember[]
+
+  @@index([ownerId, createdAt])
+  @@map("classrooms")
+}
+
+model ClassroomMember {
+  classroomId String    @map("classroom_id") @db.Uuid
+  studentId   String    @map("student_id") @db.Uuid
+  joinedAt    DateTime  @default(now()) @map("joined_at") @db.Timestamptz(3)
+  classroom   Classroom @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+  student     User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([classroomId, studentId])
+  @@index([studentId, joinedAt])
+  @@map("classroom_members")
+}
