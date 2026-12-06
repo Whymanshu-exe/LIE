@@ -1,4 +1,6 @@
-require('dotenv').config();
+if (process.env.NODE_ENV !== 'test') {
+  require('dotenv').config();
+}
 
 const { z } = require('zod');
 
@@ -6,8 +8,13 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   FRONTEND_ORIGIN: z.string().url().default('http://localhost:5173'),
-  DATABASE_URL: z.string().min(1).optional(),
-  JWT_SECRET: z.string().min(32).optional()
+  DATABASE_URL: z.string().min(1),
+  JWT_SECRET: z.string().min(32).optional(),
+  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+  SESSION_TTL_SECONDS: z.coerce.number().int().min(300).max(86400).default(3600),
+  TRUST_PROXY: z.enum(['true', 'false']).default('false'),
+  RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
+  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100)
 });
 
 const result = envSchema.safeParse(process.env);
@@ -22,5 +29,11 @@ module.exports = {
   port: result.data.PORT,
   frontendOrigin: result.data.FRONTEND_ORIGIN,
   databaseUrl: result.data.DATABASE_URL,
-  jwtSecret: result.data.JWT_SECRET
+  jwtSecret: result.data.JWT_SECRET,
+  googleClientId: result.data.GOOGLE_CLIENT_ID,
+  sessionTtlSeconds: result.data.SESSION_TTL_SECONDS,
+  sessionCookieName: 'beyond_marks_session',
+  trustProxy: result.data.TRUST_PROXY === 'true',
+  rateLimitWindowMs: result.data.RATE_LIMIT_WINDOW_MS,
+  rateLimitMax: result.data.RATE_LIMIT_MAX
 };

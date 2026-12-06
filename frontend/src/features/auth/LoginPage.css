@@ -1,0 +1,79 @@
+.login-page,
+.auth-loading {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 24px;
+  background: #fff8e7;
+  color: #111;
+}
+
+.login-card {
+  display: grid;
+  width: min(100%, 480px);
+  gap: 18px;
+  padding: clamp(24px, 5vw, 44px);
+  border: 2px solid #111;
+  background: #fff;
+  box-shadow: 8px 8px 0 #111;
+}
+
+.login-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.login-eyebrow {
+  margin: 18px 0 0;
+  color: #087c5a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+
+.login-card h1 {
+  margin: 0;
+  font-size: clamp(28px, 7vw, 40px);
+  line-height: 1.08;
+}
+
+.login-description,
+.login-role-note,
+.login-message {
+  margin: 0;
+  color: #454545;
+  line-height: 1.55;
+}
+
+.google-login-control {
+  display: grid;
+  min-height: 44px;
+  justify-items: start;
+  gap: 12px;
+}
+
+.login-message--error {
+  color: #a32121;
+}
+
+.login-message--setup {
+  padding: 12px;
+  border: 1px solid #d6aa35;
+  background: #fff6d8;
+}
+
+.login-message code {
+  font-size: 12px;
+}
+
+.login-role-note {
+  padding-top: 16px;
+  border-top: 1px solid #ddd;
+  font-size: 12px;
+}

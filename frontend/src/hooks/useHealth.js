@@ -13,11 +13,16 @@ export default function useHealth() {
 
     api.get('/health', { signal: controller.signal })
       .then(({ data }) => {
-        setHealth({ loading: false, status: data.data.status, error: null });
+        const status = data?.data?.status;
+        if (!status) {
+          throw new Error('Backend returned an unexpected health response. Check the API URL and proxy configuration.');
+        }
+        setHealth({ loading: false, status, error: null });
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
-        setHealth({ loading: false, status: null, error: error.message });
+        const message = error.response?.data?.message || error.message;
+        setHealth({ loading: false, status: null, error: message });
       });
 
     return () => controller.abort();

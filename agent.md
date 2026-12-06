@@ -1,8 +1,8 @@
-# Beyond Marks — Agent Guide
+# LIE — Agent Guide
 
 ## Project
 
-Beyond Marks is a three-person, seven-day hackathon project from GFG RBU: an AI-powered learning intelligence platform. Its purpose is to understand what students know, misunderstand, feel confident about, and retain—not just report exam scores.
+LIE (Learning Intelligence Engine) is a three-person, seven-day hackathon project from GFG RBU: an AI-powered learning intelligence platform. Its purpose is to understand what students know, misunderstand, feel confident about, and retain—not just report exam scores.
 
 Prioritize a working, demonstrable MVP over complexity. Keep confidence-aware assessment, misconception detection, retention tracking, personalized revision recommendations, and the AI Learning Detective central to product decisions.
 

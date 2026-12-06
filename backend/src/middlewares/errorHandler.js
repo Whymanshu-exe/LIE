@@ -7,14 +7,22 @@ function errorHandler(error, _req, res, _next) {
       : 500;
 
   if (status >= 500) {
-    console.error(error);
+    console.error(JSON.stringify({
+      event: 'request.error',
+      requestId: _req.id,
+      error: error.message
+    }));
   }
 
   res.status(status).json({
+    success: false,
+    message: status >= 500 && config.nodeEnv === 'production'
+      ? 'An unexpected error occurred.'
+      : error.message,
     error: {
-      message: status >= 500 && config.nodeEnv === 'production'
-        ? 'An unexpected error occurred.'
-        : error.message
+      code: error.status
+        ? error.code || 'REQUEST_ERROR'
+        : 'INTERNAL_SERVER_ERROR'
     }
   });
 }
