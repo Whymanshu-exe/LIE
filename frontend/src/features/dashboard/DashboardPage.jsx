@@ -14,8 +14,7 @@ import {
   Users
 } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../auth/AuthContext';
+import { Link, useSearchParams } from 'react-router-dom';
 import './Dashboard.css';
 
 const studentNavigation = [
@@ -64,11 +63,7 @@ function Logo() {
   );
 }
 
-function getInitials(name) {
-  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
-}
-
-function DashboardHeader({ role, user, onLogout }) {
+function DashboardHeader({ role }) {
   const isTeacher = role === 'teacher';
 
   return (
@@ -100,16 +95,15 @@ function DashboardHeader({ role, user, onLogout }) {
         className="header-avatar"
         id={isTeacher ? 'teacher-profile' : 'student-profile'}
         role="img"
-        aria-label={`${user.name} profile`}
+        aria-label="Alex Morgan profile"
       >
-        {getInitials(user.name)}
+        AM
       </span>
-      <button className="logout-button" type="button" onClick={onLogout}>Log out</button>
     </header>
   );
 }
 
-function DashboardSidebar({ role, user }) {
+function DashboardSidebar({ role }) {
   const isTeacher = role === 'teacher';
   const navigation = isTeacher ? teacherNavigation : studentNavigation;
 
@@ -137,11 +131,8 @@ function DashboardSidebar({ role, user }) {
         </section>
       )}
       <div className="sidebar-profile">
-        <span className="sidebar-profile__avatar">{getInitials(user.name)}</span>
-        <span>
-          <strong>{user.name}</strong>
-          <small>{isTeacher ? 'Teacher workspace' : 'Student workspace'}</small>
-        </span>
+        <span className="sidebar-profile__avatar">AM</span>
+        <span><strong>Alex Morgan</strong><small>{isTeacher ? 'Teacher workspace' : 'Level 12 · The curious one'}</small></span>
       </div>
     </aside>
   );
@@ -348,29 +339,16 @@ function TeacherDashboard() {
 }
 
 export default function DashboardPage() {
-  const { user, signOut } = useAuth();
-  const navigate = useNavigate();
-  const [logoutError, setLogoutError] = useState('');
-  const role = user.role.toLowerCase();
+  const [searchParams] = useSearchParams();
+  const role = searchParams.get('role') === 'teacher' ? 'teacher' : 'student';
   const navigation = role === 'teacher' ? teacherNavigation : studentNavigation;
-
-  async function handleLogout() {
-    setLogoutError('');
-    try {
-      await signOut();
-      navigate('/');
-    } catch (error) {
-      setLogoutError(error.response?.data?.message || 'Could not sign out. Please try again.');
-    }
-  }
 
   return (
     <div className={`dashboard dashboard--${role}`} id="dashboard">
-      <DashboardHeader role={role} user={user} onLogout={handleLogout} />
+      <DashboardHeader role={role} />
       <div className="dashboard-layout">
-        <DashboardSidebar role={role} user={user} />
+        <DashboardSidebar role={role} />
         <main className="dashboard-main">
-          {logoutError && <p className="dashboard-error" role="alert">{logoutError}</p>}
           {role === 'teacher' ? <TeacherDashboard /> : <StudentDashboard />}
         </main>
       </div>

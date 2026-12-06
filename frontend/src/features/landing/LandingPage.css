@@ -103,28 +103,7 @@
 .header-login {
   justify-self: end;
   min-width: 160px;
-  position: relative;
   background: #fff;
-}
-
-.header-login-status,
-.header-login-error {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 3;
-  width: max-content;
-  max-width: min(320px, 85vw);
-  padding: 8px 10px;
-  border: 2px solid #111;
-  background: #fff;
-  box-shadow: 3px 3px 0 #111;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.header-login-error {
-  color: #b42318;
 }
 
 .mobile-menu-toggle {
@@ -212,6 +191,19 @@
   margin: 20px 0 17px;
   font-size: clamp(14px, 1.45vw, 16px);
   line-height: 1.4;
+}
+
+.google-button {
+  min-height: 42px;
+  padding: 0 16px;
+  background: #fff;
+}
+
+.google-mark {
+  color: #4285f4;
+  font-family: Arial, sans-serif;
+  font-size: 18px;
+  font-weight: 900;
 }
 
 .roles-section {
@@ -498,10 +490,6 @@
     padding-inline: 20px;
   }
 
-  .brand-name {
-    display: none;
-  }
-
   .mobile-menu-toggle {
     display: grid;
     width: 42px;
@@ -535,7 +523,7 @@
   }
 
   .header-login {
-    min-width: 0;
+    display: none;
   }
 
   .hero {

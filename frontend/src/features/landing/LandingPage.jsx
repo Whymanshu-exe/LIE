@@ -1,11 +1,6 @@
 import { useEffect, useState } from 'react';
-import { GoogleLogin } from '@react-oauth/google';
 import { ArrowUpRight, Leaf, Menu, X } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import useGoogleSignIn from '../auth/useGoogleSignIn';
 import './LandingPage.css';
-
-const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
 const fallingLeaves = [
   { left: '3%', size: 20, duration: '4.8s', delay: '-2.7s', drift: '42px', end: '-18px', rotation: '250deg', color: '#4d96ff' },
@@ -92,14 +87,13 @@ function IntroLoader({ exiting }) {
 
 function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
-  const { error, submitting, handleSuccess, handleError } = useGoogleSignIn();
 
   return (
     <header className="site-header">
-      <Link className="brand" to="/" aria-label="Learning Intelligence Engine home">
+      <a className="brand" href="/" aria-label="Learning Intelligence Engine home">
         <span className="brand-mark">LIE</span>
         <span className="brand-name">Learning<br />Intelligence Engine</span>
-      </Link>
+      </a>
 
       <button
         className="mobile-menu-toggle"
@@ -117,28 +111,14 @@ function Header() {
         id="primary-navigation"
         aria-label="Main navigation"
       >
-        <Link to="/login" onClick={() => setMenuOpen(false)}>The toolkit</Link>
-        <Link to="/login" onClick={() => setMenuOpen(false)}>How it works</Link>
-        <Link to="/login" onClick={() => setMenuOpen(false)}>For teachers</Link>
+        <a href="/dashboard" onClick={() => setMenuOpen(false)}>The toolkit</a>
+        <a href="/dashboard" onClick={() => setMenuOpen(false)}>How it works</a>
+        <a href="/dashboard?role=teacher" onClick={() => setMenuOpen(false)}>For teachers</a>
       </nav>
 
-      {googleClientId ? (
-        <div className="header-login">
-          <GoogleLogin
-            onSuccess={handleSuccess}
-            onError={handleError}
-            useOneTap={false}
-            text="signin_with"
-            width="180"
-          />
-          {submitting && <span className="header-login-status" role="status">Signing in…</span>}
-          {error && <span className="header-login-error" role="alert">{error}</span>}
-        </div>
-      ) : (
-        <Link className="button header-login" to="/login">
-          Log in <ArrowUpRight aria-hidden="true" size={16} />
-        </Link>
-      )}
+      <a className="button header-login" href="/dashboard">
+        Log in <ArrowUpRight aria-hidden="true" size={16} />
+      </a>
     </header>
   );
 }
@@ -148,9 +128,9 @@ function RoleCards() {
     <section className="roles-section" aria-label="Choose your learning role">
       <div className="role-grid">
         {roles.map((role) => (
-          <Link
+          <a
             className={`role-card role-card--${role.color}`}
-            to="/login"
+            href={`/dashboard?role=${role.id}`}
             key={role.id}
           >
             <span className="role-card__label">{role.number} / {role.label}</span>
@@ -160,7 +140,7 @@ function RoleCards() {
             <span className="role-card__title">{role.title}</span>
             <span className="role-card__description">{role.description}</span>
             <span className="role-card__features">{role.features}</span>
-          </Link>
+          </a>
         ))}
       </div>
     </section>
@@ -204,6 +184,10 @@ export default function LandingPage() {
                 A little curiosity goes a long way. Learn, teach, and turn
                 everyday practice into extraordinary progress.
               </p>
+              <a className="button google-button" href="/dashboard">
+                <span className="google-mark" aria-hidden="true">G</span>
+                Continue with Google
+              </a>
             </div>
           </section>
           <RoleCards />
