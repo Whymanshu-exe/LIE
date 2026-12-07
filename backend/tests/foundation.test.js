@@ -69,3 +69,34 @@ test('validation middleware rejects invalid request data', () => {
   assert.equal(res.statusCode, 400);
   assert.equal(res.body.error.code, 'VALIDATION_ERROR');
 });
+
+test('validation middleware treats an omitted GET body as an empty object', () => {
+  const middleware = validate(z.object({
+    body: z.object({}),
+    params: z.object({}),
+    query: z.object({ status: z.enum(['PENDING', 'APPROVED']).optional() })
+  }));
+  const req = { params: {}, query: { status: 'PENDING' } };
+  const res = {
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    }
+  };
+  let nextCalled = false;
+
+  middleware(req, res, () => {
+    nextCalled = true;
+  });
+
+  assert.equal(nextCalled, true);
+  assert.deepEqual(req.validated, {
+    body: {},
+    params: {},
+    query: { status: 'PENDING' }
+  });
+});

@@ -38,8 +38,8 @@ const roles = [
     id: 'teacher',
     number: '02',
     label: 'TEACH YOUR WAY',
-    title: "I'm a Teacher",
-    description: 'Spark curiosity. See every student grow.',
+    title: 'Join as a Teacher',
+    description: 'Request teacher access from the LIE administrator.',
     features: 'CREATE / ASSIGN / INSIGHTS',
     color: 'blue'
   }
@@ -119,7 +119,13 @@ function Header() {
       >
         <Link to="/login" onClick={() => setMenuOpen(false)}>The toolkit</Link>
         <Link to="/login" onClick={() => setMenuOpen(false)}>How it works</Link>
-        <Link to="/login" onClick={() => setMenuOpen(false)}>For teachers</Link>
+        <Link
+          state={{ intent: 'teacher' }}
+          to="/login"
+          onClick={() => setMenuOpen(false)}
+        >
+          For teachers
+        </Link>
       </nav>
 
       {googleClientId ? (
@@ -150,6 +156,7 @@ function RoleCards() {
         {roles.map((role) => (
           <Link
             className={`role-card role-card--${role.color}`}
+            state={{ intent: role.id }}
             to="/login"
             key={role.id}
           >

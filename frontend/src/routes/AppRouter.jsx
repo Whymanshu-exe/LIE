@@ -3,6 +3,8 @@ import DashboardPage from '../features/dashboard/DashboardPage';
 import LandingPage from '../features/landing/LandingPage';
 import LoginPage from '../features/auth/LoginPage';
 import ProtectedRoute from '../features/auth/ProtectedRoute';
+import TeacherAccessAdminPage from '../features/auth/TeacherAccessAdminPage';
+import TeacherAccessRequestPage from '../features/auth/TeacherAccessRequestPage';
 
 export default function AppRouter() {
   return (
@@ -15,6 +17,22 @@ export default function AppRouter() {
           element={(
             <ProtectedRoute>
               <DashboardPage />
+            </ProtectedRoute>
+          )}
+        />
+        <Route
+          path="/admin/teacher-requests"
+          element={(
+            <ProtectedRoute>
+              <TeacherAccessAdminPage />
+            </ProtectedRoute>
+          )}
+        />
+        <Route
+          path="/teacher-access/request"
+          element={(
+            <ProtectedRoute>
+              <TeacherAccessRequestPage />
             </ProtectedRoute>
           )}
         />

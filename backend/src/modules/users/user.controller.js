@@ -1,5 +1,6 @@
 const prisma = require('../../config/prisma');
 const httpError = require('../../utils/httpError');
+const { getUserProfile } = require('./profile');
 
 function getCurrentUser(req, res) {
   return res.status(200).json({
@@ -28,4 +29,39 @@ async function updateCurrentUser(req, res) {
   });
 }
 
-module.exports = { getCurrentUser, updateCurrentUser };
+async function updateStudentProfile(req, res) {
+  const { displayName, profileAvatar, grade, subjects } = req.validated.body;
+  const user = await prisma.user.update({
+    where: { id: req.user.id },
+    data: { displayName, profileAvatar, grade, interestedSubjects: subjects },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      avatarUrl: true,
+      displayName: true,
+      profileAvatar: true,
+      grade: true,
+      interestedSubjects: true,
+      role: true
+    }
+  });
+
+  return res.status(200).json({
+    success: true,
+    message: 'Student profile saved.',
+    data: {
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        avatarUrl: user.avatarUrl,
+        role: user.role,
+        ...getUserProfile(user),
+        isAdmin: req.user.isAdmin
+      }
+    }
+  });
+}
+
+module.exports = { getCurrentUser, updateCurrentUser, updateStudentProfile };

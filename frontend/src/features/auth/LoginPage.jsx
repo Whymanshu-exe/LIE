@@ -10,14 +10,15 @@ const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 export default function LoginPage() {
   const { user, loading } = useAuth();
   const location = useLocation();
-  const { error, submitting, handleSuccess, handleError } = useGoogleSignIn(
-    location.state?.from?.pathname || '/dashboard'
-  );
+  const postLoginPath = location.state?.intent === 'teacher'
+    ? '/teacher-access/request'
+    : location.state?.from?.pathname || '/dashboard';
+  const { error, submitting, handleSuccess, handleError } = useGoogleSignIn(postLoginPath);
 
   if (loading) {
     return <main className="auth-loading" role="status">Checking your session…</main>;
   }
-  if (user) return <Navigate to="/dashboard" replace />;
+  if (user) return <Navigate to={postLoginPath} replace />;
 
   return (
     <main className="login-page">
@@ -30,6 +31,11 @@ export default function LoginPage() {
         <p className="login-description">
           Sign in with Google to continue your learning journey.
         </p>
+        {location.state?.intent === 'teacher' && (
+          <p className="login-role-note">
+            After signing in, you can send a teacher access request to the LIE administrator.
+          </p>
+        )}
 
         {googleClientId ? (
           <div className="google-login-control">

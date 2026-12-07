@@ -67,7 +67,8 @@ Success: `200`, sets the HTTP-only session cookie and returns:
       "email": "student@example.com",
       "name": "Student Example",
       "avatarUrl": null,
-      "role": "STUDENT"
+      "role": "STUDENT",
+      "isAdmin": false
     }
   }
 }
@@ -115,3 +116,33 @@ All classroom endpoints require authentication. A teacher can only manage classr
 Common errors: `400 VALIDATION_ERROR`, `401 UNAUTHORIZED`, `403 FORBIDDEN`, `404 CLASSROOM_NOT_FOUND`/`STUDENT_NOT_FOUND`, `409 STUDENT_ALREADY_ENROLLED`/`USER_NOT_A_STUDENT`.
 
 Teacher roles are provisioned by a trusted operator with `npm run teacher:promote -- <verified-google-email>` from the backend directory.
+
+## Teacher access requests
+
+Teacher access is requested by an authenticated student and granted only after the configured administrator approves it. The administrator email allowlist is configured with `ADMIN_EMAILS`; the allowlisted Google email must be verified.
+
+| Method | Endpoint | Role and behavior |
+| --- | --- | --- |
+| `GET` | `/api/v1/teacher-access/me` | Signed-in student; returns their request, or `null`. |
+| `POST` | `/api/v1/teacher-access/requests` | Student; submit `{ "message": "..." }`. Rejected requests may be resubmitted. |
+| `GET` | `/api/v1/teacher-access/requests?status=PENDING` | Configured administrator; list requests. |
+| `PATCH` | `/api/v1/teacher-access/requests/:requestId` | Configured administrator; approve with `{ "decision": "APPROVED" }` or reject. |
+
+Approval updates the user's database role to `TEACHER` and resolves the request in one transaction. Other users receive `403 ADMIN_REQUIRED` for admin endpoints.
+
+## Learning and assessments
+
+All learning endpoints require a session. Teacher endpoints are scoped to that teacher's subjects, classrooms, and quizzes. Student quiz reads and attempts are scoped to classrooms where the student is enrolled. Correct answers and explanations are not returned before submission.
+
+| Method | Endpoint | Role and behavior |
+| --- | --- | --- |
+| `GET` | `/api/v1/education/summary` | Returns role-appropriate, database-backed dashboard metrics. |
+| `GET` / `POST` | `/api/v1/education/subjects` | Teacher; list or create a subject. |
+| `POST` | `/api/v1/education/subjects/:subjectId/topics` | Teacher; create a topic in an owned subject. |
+| `GET` | `/api/v1/education/quizzes` | Teacher's quizzes or published quizzes assigned to the student's classrooms. |
+| `POST` | `/api/v1/education/quizzes` | Teacher; publish an MCQ quiz to an owned classroom and topic. |
+| `GET` | `/api/v1/education/quizzes/:quizId` | Owner teacher or enrolled student; students receive choices without answer keys. |
+| `POST` | `/api/v1/education/quizzes/:quizId/attempts` | Enrolled student; submit every answer and confidence level. Returns score and feedback. |
+| `GET` | `/api/v1/education/attempts` | Student's own history or attempts on quizzes owned by the teacher. |
+
+Students must have an account before a teacher can enroll them by email in a classroom.

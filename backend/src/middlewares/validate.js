@@ -1,9 +1,9 @@
 function validate(schema) {
   return (req, res, next) => {
     const source = {
-      body: req.body,
-      params: req.params,
-      query: req.query
+      body: req.body ?? {},
+      params: req.params ?? {},
+      query: req.query ?? {}
     };
     const result = schema.safeParse(source);
 
