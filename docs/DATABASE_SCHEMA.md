@@ -11,6 +11,7 @@ Phase 2 and 3 use PostgreSQL through Prisma. Migrations are additive and do not 
 
 - `classrooms`: UUID primary key, teacher owner foreign key, name, optional description, and timestamps. Owner deletion is restricted while classrooms exist.
 - `classroom_members`: composite primary key `(classroom_id, student_id)`, join timestamp, and cascading foreign keys.
+- `classroom_materials`: classroom-scoped title, optional description, HTTP(S) URL, sharing teacher, and creation time. Materials are removed with their classroom; teacher accounts cannot be deleted while materials reference them.
 
 Indexes cover unique Google subjects/emails, session lookup/expiry, classroom ownership, and student membership lookup.
 

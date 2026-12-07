@@ -91,11 +91,61 @@ async function removeStudent(req, res) {
   });
 }
 
+async function createClassroomMaterial(req, res) {
+  const material = await classroomService.createClassroomMaterial(
+    req.validated.params.classroomId,
+    req.user.id,
+    req.validated.body
+  );
+  return res.status(201).json({
+    success: true,
+    message: 'Classroom material shared.',
+    data: { material }
+  });
+}
+
+async function listClassroomMaterials(req, res) {
+  const materials = await classroomService.listClassroomMaterials(req.user);
+  return res.status(200).json({
+    success: true,
+    message: 'Classroom materials retrieved.',
+    data: { materials }
+  });
+}
+
+async function getClassroomLeaderboard(req, res) {
+  const leaderboard = await classroomService.getClassroomLeaderboard(
+    req.validated.params.classroomId,
+    req.user
+  );
+  return res.status(200).json({
+    success: true,
+    message: 'Classroom leaderboard retrieved.',
+    data: { leaderboard }
+  });
+}
+
+async function getClassroomPerformance(req, res) {
+  const performance = await classroomService.getClassroomPerformance(
+    req.validated.params.classroomId,
+    req.user.id
+  );
+  return res.status(200).json({
+    success: true,
+    message: 'Classroom performance retrieved.',
+    data: { performance }
+  });
+}
+
 module.exports = {
   createClassroom,
+  createClassroomMaterial,
   deleteClassroom,
   enrollStudent,
   getClassroom,
+  getClassroomLeaderboard,
+  getClassroomPerformance,
+  listClassroomMaterials,
   listClassrooms,
   listStudents,
   removeStudent,

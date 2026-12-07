@@ -106,12 +106,16 @@ All classroom endpoints require authentication. A teacher can only manage classr
 | --- | --- | --- |
 | `POST` | `/api/v1/classrooms` | Teacher; create `{ "name": "...", "description": "..." }`. Returns `201`. |
 | `GET` | `/api/v1/classrooms` | Any signed-in user; returns only owned or joined classrooms. |
+| `GET` | `/api/v1/classrooms/materials` | Any signed-in user; returns materials for owned classrooms or classrooms the student joined. |
 | `GET` | `/api/v1/classrooms/:classroomId` | Owner teacher or enrolled student. |
+| `GET` | `/api/v1/classrooms/:classroomId/leaderboard` | Owner teacher or enrolled student; ranks classroom members by average score on published quizzes. |
+| `GET` | `/api/v1/classrooms/:classroomId/performance` | Owner teacher; returns per-student and per-quiz attempt, average-score, participation, and latest-activity summaries. |
 | `PATCH` | `/api/v1/classrooms/:classroomId` | Owner teacher; partial name/description update. |
 | `DELETE` | `/api/v1/classrooms/:classroomId` | Owner teacher; deletes the classroom and memberships. |
 | `POST` | `/api/v1/classrooms/:classroomId/students` | Owner teacher; enroll an existing student with `{ "email": "..." }`. |
 | `GET` | `/api/v1/classrooms/:classroomId/students` | Owner teacher; list enrolled students. |
 | `DELETE` | `/api/v1/classrooms/:classroomId/students/:studentId` | Owner teacher; remove a student. |
+| `POST` | `/api/v1/classrooms/:classroomId/materials` | Owner teacher; share `{ "title": "...", "description": "...", "url": "https://..." }` with the classroom. Only HTTP(S) links are accepted. Returns `201`. |
 
 Common errors: `400 VALIDATION_ERROR`, `401 UNAUTHORIZED`, `403 FORBIDDEN`, `404 CLASSROOM_NOT_FOUND`/`STUDENT_NOT_FOUND`, `409 STUDENT_ALREADY_ENROLLED`/`USER_NOT_A_STUDENT`.
 

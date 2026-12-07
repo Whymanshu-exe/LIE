@@ -7,6 +7,9 @@ const controller = require('./classroom.controller');
 const router = Router();
 const classroomParams = z.object({ classroomId: z.string().uuid() });
 const emptyBody = z.object({});
+const httpUrl = z.string().trim().url().refine((value) => (
+  ['http:', 'https:'].includes(new URL(value).protocol)
+));
 
 router.use(authenticate);
 
@@ -25,9 +28,25 @@ router.post(
 );
 router.get('/', controller.listClassrooms);
 router.get(
+  '/materials',
+  validate(z.object({ body: emptyBody, params: z.object({}), query: z.object({}) })),
+  controller.listClassroomMaterials
+);
+router.get(
   '/:classroomId',
   validate(z.object({ body: emptyBody, params: classroomParams, query: z.object({}) })),
   controller.getClassroom
+);
+router.get(
+  '/:classroomId/leaderboard',
+  validate(z.object({ body: emptyBody, params: classroomParams, query: z.object({}) })),
+  controller.getClassroomLeaderboard
+);
+router.get(
+  '/:classroomId/performance',
+  authorize('TEACHER'),
+  validate(z.object({ body: emptyBody, params: classroomParams, query: z.object({}) })),
+  controller.getClassroomPerformance
 );
 router.patch(
   '/:classroomId',
@@ -63,6 +82,20 @@ router.get(
   authorize('TEACHER'),
   validate(z.object({ body: emptyBody, params: classroomParams, query: z.object({}) })),
   controller.listStudents
+);
+router.post(
+  '/:classroomId/materials',
+  authorize('TEACHER'),
+  validate(z.object({
+    body: z.object({
+      title: z.string().trim().min(1).max(160),
+      description: z.string().trim().max(1000).optional(),
+      url: httpUrl
+    }),
+    params: classroomParams,
+    query: z.object({})
+  })),
+  controller.createClassroomMaterial
 );
 router.delete(
   '/:classroomId/students/:studentId',
