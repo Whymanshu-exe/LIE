@@ -127,6 +127,10 @@
   color: #b42318;
 }
 
+.mobile-sign-in {
+  display: none;
+}
+
 .mobile-menu-toggle {
   display: none;
 }
@@ -498,10 +502,6 @@
     padding-inline: 20px;
   }
 
-  .brand-name {
-    display: none;
-  }
-
   .mobile-menu-toggle {
     display: grid;
     width: 42px;
@@ -529,13 +529,17 @@
     display: flex;
   }
 
+  .header-login {
+    display: none;
+  }
+
   .site-nav a {
     padding: 16px 20px;
     border-top: 1px solid #111;
   }
 
-  .header-login {
-    min-width: 0;
+  .site-nav .mobile-sign-in {
+    display: block;
   }
 
   .hero {

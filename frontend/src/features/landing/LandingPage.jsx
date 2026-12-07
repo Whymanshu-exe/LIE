@@ -126,6 +126,9 @@ function Header() {
         >
           For teachers
         </Link>
+        <Link className="mobile-sign-in" to="/login" onClick={() => setMenuOpen(false)}>
+          Log in with Google
+        </Link>
       </nav>
 
       {googleClientId ? (
@@ -156,7 +159,7 @@ function RoleCards() {
         {roles.map((role) => (
           <Link
             className={`role-card role-card--${role.color}`}
-            state={{ intent: role.id }}
+            state={role.id === 'teacher' ? { intent: 'teacher' } : undefined}
             to="/login"
             key={role.id}
           >
