@@ -156,11 +156,213 @@ async function removeStudent(classroomId, ownerId, studentId) {
   }
 }
 
+async function createClassroomMaterial(classroomId, teacherId, data, database = prisma) {
+  const classroom = await database.classroom.findFirst({
+    where: { id: classroomId, ownerId: teacherId },
+    select: { id: true }
+  });
+  if (!classroom) {
+    throw httpError(404, 'CLASSROOM_NOT_FOUND', 'Classroom not found.');
+  }
+
+  return database.classroomMaterial.create({
+    data: {
+      classroomId,
+      sharedById: teacherId,
+      title: data.title.trim(),
+      description: data.description?.trim() || null,
+      url: data.url
+    },
+    include: {
+      classroom: { select: { id: true, name: true } },
+      sharedBy: { select: { id: true, name: true, displayName: true } }
+    }
+  });
+}
+
+async function listClassroomMaterials(user, database = prisma) {
+  const classroomAccess = user.role === 'TEACHER'
+    ? { ownerId: user.id }
+    : { members: { some: { studentId: user.id } } };
+
+  return database.classroomMaterial.findMany({
+    where: { classroom: classroomAccess },
+    orderBy: { createdAt: 'desc' },
+    include: {
+      classroom: { select: { id: true, name: true } },
+      sharedBy: { select: { id: true, name: true, displayName: true } }
+    }
+  });
+}
+
+async function getClassroomLeaderboard(classroomId, user, database = prisma) {
+  const classroom = await database.classroom.findFirst({
+    where: classroomAccessWhere(classroomId, user),
+    select: { id: true, name: true }
+  });
+  if (!classroom) {
+    throw httpError(404, 'CLASSROOM_NOT_FOUND', 'Classroom not found.');
+  }
+
+  const [members, scoreGroups] = await Promise.all([
+    database.classroomMember.findMany({
+      where: { classroomId },
+      include: {
+        student: { select: { id: true, name: true, displayName: true } }
+      }
+    }),
+    database.quizAttempt.groupBy({
+      by: ['userId'],
+      where: { quiz: { classroomId, isPublished: true } },
+      _avg: { scorePercent: true },
+      _count: { _all: true }
+    })
+  ]);
+  const scoresByStudent = new Map(scoreGroups.map((group) => [group.userId, group]));
+  const entries = members.map(({ student }) => {
+    const scores = scoresByStudent.get(student.id);
+    return {
+      studentId: student.id,
+      displayName: student.displayName || student.name,
+      attemptCount: scores?._count._all || 0,
+      averageScore: scores ? Math.round(scores._avg.scorePercent) : null,
+      isCurrentUser: student.id === user.id
+    };
+  });
+
+  entries.sort((left, right) => (
+    (right.averageScore ?? -1) - (left.averageScore ?? -1)
+    || left.displayName.localeCompare(right.displayName)
+  ));
+
+  return {
+    classroom,
+    entries: entries.map((entry, index) => ({ rank: index + 1, ...entry }))
+  };
+}
+
+async function getClassroomPerformance(classroomId, teacherId, database = prisma) {
+  const classroom = await database.classroom.findFirst({
+    where: { id: classroomId, ownerId: teacherId },
+    select: { id: true, name: true }
+  });
+  if (!classroom) {
+    throw httpError(404, 'CLASSROOM_NOT_FOUND', 'Classroom not found.');
+  }
+
+  const members = await database.classroomMember.findMany({
+    where: { classroomId },
+    include: {
+      student: { select: { id: true, name: true, displayName: true } }
+    }
+  });
+  const [quizzes, attemptGroups] = await Promise.all([
+    database.quiz.findMany({
+      where: { classroomId, isPublished: true },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        title: true,
+        _count: { select: { questions: true } }
+      }
+    }),
+    database.quizAttempt.groupBy({
+      by: ['userId', 'quizId'],
+      where: {
+        userId: { in: members.map(({ student }) => student.id) },
+        quiz: { classroomId, isPublished: true }
+      },
+      _avg: { scorePercent: true },
+      _count: { _all: true },
+      _max: { submittedAt: true }
+    })
+  ]);
+
+  const studentStats = new Map();
+  const quizStats = new Map();
+  let totalAttemptCount = 0;
+  let totalScore = 0;
+
+  for (const group of attemptGroups) {
+    const attempts = group._count._all;
+    const average = group._avg.scorePercent;
+    const weightedScore = average * attempts;
+    totalAttemptCount += attempts;
+    totalScore += weightedScore;
+
+    const student = studentStats.get(group.userId) || {
+      attemptCount: 0,
+      totalScore: 0,
+      quizzesAttempted: 0,
+      lastActivity: null
+    };
+    student.attemptCount += attempts;
+    student.totalScore += weightedScore;
+    student.quizzesAttempted += 1;
+    if (!student.lastActivity || group._max.submittedAt > student.lastActivity) {
+      student.lastActivity = group._max.submittedAt;
+    }
+    studentStats.set(group.userId, student);
+
+    const quiz = quizStats.get(group.quizId) || {
+      attemptCount: 0,
+      totalScore: 0,
+      studentCount: 0
+    };
+    quiz.attemptCount += attempts;
+    quiz.totalScore += weightedScore;
+    quiz.studentCount += 1;
+    quizStats.set(group.quizId, quiz);
+  }
+
+  const students = members.map(({ student }) => {
+    const stats = studentStats.get(student.id);
+    return {
+      studentId: student.id,
+      displayName: student.displayName || student.name,
+      attemptCount: stats?.attemptCount || 0,
+      quizzesAttempted: stats?.quizzesAttempted || 0,
+      averageScore: stats ? Math.round(stats.totalScore / stats.attemptCount) : null,
+      lastActivity: stats?.lastActivity || null
+    };
+  });
+  students.sort((left, right) => (
+    (right.averageScore ?? -1) - (left.averageScore ?? -1)
+    || left.displayName.localeCompare(right.displayName)
+  ));
+
+  return {
+    classroom,
+    summary: {
+      studentCount: members.length,
+      quizCount: quizzes.length,
+      attemptCount: totalAttemptCount,
+      averageScore: totalAttemptCount ? Math.round(totalScore / totalAttemptCount) : null
+    },
+    students,
+    quizzes: quizzes.map((quiz) => {
+      const stats = quizStats.get(quiz.id);
+      return {
+        id: quiz.id,
+        title: quiz.title,
+        questionCount: quiz._count.questions,
+        studentCount: stats?.studentCount || 0,
+        attemptCount: stats?.attemptCount || 0,
+        averageScore: stats ? Math.round(stats.totalScore / stats.attemptCount) : null
+      };
+    })
+  };
+}
+
 module.exports = {
   createClassroom,
+  createClassroomMaterial,
   deleteClassroom,
   enrollStudent,
+  getClassroomLeaderboard,
+  getClassroomPerformance,
   getClassroom,
+  listClassroomMaterials,
   listClassrooms,
   listStudents,
   removeStudent,
