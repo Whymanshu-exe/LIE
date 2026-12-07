@@ -1,5 +1,6 @@
 const config = require('../../config/env');
 const authService = require('./auth.service');
+const { getUserProfile } = require('../users/profile');
 
 function getUserResponse(user) {
   return {
@@ -7,7 +8,9 @@ function getUserResponse(user) {
     email: user.email,
     name: user.name,
     avatarUrl: user.avatarUrl,
-    role: user.role
+    ...getUserProfile(user),
+    role: user.role,
+    isAdmin: config.adminEmails.includes(user.email.toLowerCase())
   };
 }
 

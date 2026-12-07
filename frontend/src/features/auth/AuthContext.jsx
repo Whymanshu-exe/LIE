@@ -46,13 +46,18 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, []);
 
+  const updateUser = useCallback((updatedUser) => {
+    setUser(updatedUser);
+  }, []);
+
   const value = useMemo(() => ({
     user,
     loading,
     sessionError,
     signInWithGoogle,
-    signOut
-  }), [user, loading, sessionError, signInWithGoogle, signOut]);
+    signOut,
+    updateUser
+  }), [user, loading, sessionError, signInWithGoogle, signOut, updateUser]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const config = require('../config/env');
 const prisma = require('../config/prisma');
+const { getUserProfile } = require('../modules/users/profile');
 
 async function authenticate(req, res, next) {
   const authorization = req.get('authorization') || '';
@@ -57,7 +58,17 @@ async function authenticate(req, res, next) {
       where: { id: claims.sid },
       include: {
         user: {
-          select: { id: true, email: true, name: true, avatarUrl: true, role: true }
+          select: {
+            id: true,
+            email: true,
+            name: true,
+            avatarUrl: true,
+            displayName: true,
+            profileAvatar: true,
+            grade: true,
+            interestedSubjects: true,
+            role: true
+          }
         }
       }
     });
@@ -79,7 +90,10 @@ async function authenticate(req, res, next) {
       email: session.user.email,
       name: session.user.name,
       avatarUrl: session.user.avatarUrl,
-      role: session.user.role
+      ...getUserProfile(session.user),
+      interestedSubjects: session.user.interestedSubjects,
+      role: session.user.role,
+      isAdmin: config.adminEmails.includes(session.user.email.toLowerCase())
     };
     req.authSessionId = session.id;
     return next();
@@ -102,4 +116,15 @@ function authorize(...roles) {
   };
 }
 
-module.exports = { authenticate, authorize };
+function requireAdmin(req, res, next) {
+  if (!req.user?.isAdmin) {
+    return res.status(403).json({
+      success: false,
+      message: 'Administrator permission is required.',
+      error: { code: 'ADMIN_REQUIRED' }
+    });
+  }
+  return next();
+}
+
+module.exports = { authenticate, authorize, requireAdmin };

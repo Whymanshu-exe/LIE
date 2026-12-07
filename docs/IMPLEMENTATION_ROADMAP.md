@@ -13,14 +13,25 @@
 - PostgreSQL health checking.
 - Graceful server shutdown.
 
-## Next
+## Completed
 
-### Phase 2 - Database and Authentication (in progress)
+### Phase 2 - Database and Authentication
 
-- Additive Prisma schema and initial migration prepared for users, sessions, and classrooms.
+- Additive Prisma schema and initial migration applied for users, sessions, and classrooms.
 - Google Identity Services ID-token verification and database-backed session code implemented.
 - Student-default role policy and teacher promotion CLI implemented.
 - Classroom ownership and enrollment endpoints implemented.
-- Frontend Google sign-in is wired; finish by configuring client IDs and applying the migration.
+- Frontend Google sign-in is wired and verified in the local environment.
+- Live classroom membership and teacher-permission flow still needs end-to-end verification.
 
-Do not continue to Phase 3 until the initial migration has been applied and Google sign-in/classroom access have been verified against the configured environment.
+## In progress
+
+### Phase 3 - Core Learning and Assessment MVP
+
+- Teacher access requests, verified-admin review, and teacher-role approval workflow.
+- Teacher and student dashboards with database-backed metrics.
+- Teacher classroom, subject, topic, and MCQ quiz management.
+- Student quiz attempts, confidence capture, scoring, explanations, and attempt history.
+- Apply the additive Phase 3 migration only after approving deployment to the hosted database.
+
+Topic-wise analysis, personalized recommendations, and advanced teacher analytics remain later phases.

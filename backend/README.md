@@ -22,7 +22,12 @@ with `http://localhost:5173` as an authorized JavaScript origin. This sign-in
 flow verifies Google ID tokens on the backend and does not require a Google
 client secret.
 
-Generate Prisma Client and apply the initial migration:
+`ADMIN_EMAILS` is a comma-separated allowlist of verified Google account emails
+that can approve teacher access requests. The configured LIE administrator
+defaults to `mishrahimanshu7372@gmail.com`; set the same value in the deployed
+backend environment.
+
+Generate Prisma Client and apply any pending additive migrations:
 
 ```bash
 npm run db:generate

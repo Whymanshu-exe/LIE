@@ -109,13 +109,24 @@ test('Google login fails explicitly until the client ID is configured', async ()
 });
 
 test('protected identity and classroom routes reject unauthenticated requests', async () => {
-  const [identity, classrooms] = await Promise.all([
+  const [identity, profile, classrooms, summary, teacherRequests] = await Promise.all([
     request(app).get('/api/v1/users/me'),
-    request(app).get('/api/v1/classrooms')
+    request(app).patch('/api/v1/users/me/profile').send({
+      displayName: 'Student',
+      profileAvatar: 'avatar-1',
+      grade: 10,
+      subjects: ['Science']
+    }),
+    request(app).get('/api/v1/classrooms'),
+    request(app).get('/api/v1/education/summary'),
+    request(app).get('/api/v1/teacher-access/requests')
   ]);
 
   assert.equal(identity.status, 401);
+  assert.equal(profile.status, 401);
   assert.equal(classrooms.status, 401);
+  assert.equal(summary.status, 401);
+  assert.equal(teacherRequests.status, 401);
 });
 
 test('mutating requests reject an unexpected browser origin', async () => {
