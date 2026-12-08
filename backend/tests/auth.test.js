@@ -108,8 +108,18 @@ test('Google login fails explicitly until the client ID is configured', async ()
   assert.equal(response.body.error.code, 'GOOGLE_AUTH_NOT_CONFIGURED');
 });
 
-test('protected identity and classroom routes reject unauthenticated requests', async () => {
-  const [identity, profile, classrooms, summary, teacherRequests] = await Promise.all([
+test('protected identity, classroom, education, and APEX routes reject unauthenticated requests', async () => {
+  const [
+    identity,
+    profile,
+    classrooms,
+    summary,
+    teacherRequests,
+    mastery,
+    knowledgeGraph,
+    materials,
+    decks
+  ] = await Promise.all([
     request(app).get('/api/v1/users/me'),
     request(app).patch('/api/v1/users/me/profile').send({
       displayName: 'Student',
@@ -119,7 +129,11 @@ test('protected identity and classroom routes reject unauthenticated requests', 
     }),
     request(app).get('/api/v1/classrooms'),
     request(app).get('/api/v1/education/summary'),
-    request(app).get('/api/v1/teacher-access/requests')
+    request(app).get('/api/v1/teacher-access/requests'),
+    request(app).get('/api/v1/apex/student/mastery'),
+    request(app).get('/api/v1/apex/student/knowledge-graph'),
+    request(app).get('/api/v1/apex/materials'),
+    request(app).get('/api/v1/apex/student/decks')
   ]);
 
   assert.equal(identity.status, 401);
@@ -127,6 +141,10 @@ test('protected identity and classroom routes reject unauthenticated requests', 
   assert.equal(classrooms.status, 401);
   assert.equal(summary.status, 401);
   assert.equal(teacherRequests.status, 401);
+  assert.equal(mastery.status, 401);
+  assert.equal(knowledgeGraph.status, 401);
+  assert.equal(materials.status, 401);
+  assert.equal(decks.status, 401);
 });
 
 test('mutating requests reject an unexpected browser origin', async () => {

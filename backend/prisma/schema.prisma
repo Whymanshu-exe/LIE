@@ -23,28 +23,58 @@ enum ConfidenceLevel {
   HIGH
 }
 
+enum ApexIngestionStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum LearningDeckJobStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum ApexAiTaskType {
+  DOCUMENT_EMBEDDING
+  DECK_GENERATION
+}
+
+enum ApexAiUsageStatus {
+  SUCCEEDED
+  FAILED
+}
+
 model User {
-  id                           String                 @id @default(uuid()) @db.Uuid
-  googleSub                    String                 @unique @map("google_sub") @db.VarChar(255)
-  email                        String                 @unique @db.VarChar(320)
-  name                         String                 @db.VarChar(160)
-  avatarUrl                    String?                @map("avatar_url") @db.Text
-  displayName                  String?                @map("display_name") @db.VarChar(160)
-  profileAvatar                String?                @map("profile_avatar") @db.VarChar(32)
+  id                           String                       @id @default(uuid()) @db.Uuid
+  googleSub                    String                       @unique @map("google_sub") @db.VarChar(255)
+  email                        String                       @unique @db.VarChar(320)
+  name                         String                       @db.VarChar(160)
+  avatarUrl                    String?                      @map("avatar_url") @db.Text
+  displayName                  String?                      @map("display_name") @db.VarChar(160)
+  profileAvatar                String?                      @map("profile_avatar") @db.VarChar(32)
   grade                        Int?
-  interestedSubjects           String[]               @default([]) @map("interested_subjects") @db.Text
-  role                         UserRole               @default(STUDENT)
-  createdAt                    DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt                    DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+  interestedSubjects           String[]                     @default([]) @map("interested_subjects") @db.Text
+  role                         UserRole                     @default(STUDENT)
+  createdAt                    DateTime                     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                    DateTime                     @updatedAt @map("updated_at") @db.Timestamptz(3)
   sessions                     AuthSession[]
-  classrooms                   Classroom[]            @relation("ClassroomOwner")
+  classrooms                   Classroom[]                  @relation("ClassroomOwner")
   memberships                  ClassroomMember[]
-  teacherAccessRequest         TeacherAccessRequest?  @relation("TeacherAccessRequester")
-  reviewedTeacherAccessRequest TeacherAccessRequest[] @relation("TeacherAccessReviewer")
+  teacherAccessRequest         TeacherAccessRequest?        @relation("TeacherAccessRequester")
+  reviewedTeacherAccessRequest TeacherAccessRequest[]       @relation("TeacherAccessReviewer")
   subjects                     Subject[]
   quizzes                      Quiz[]
   quizAttempts                 QuizAttempt[]
-  sharedClassroomMaterials     ClassroomMaterial[]    @relation("ClassroomMaterialAuthor")
+  sharedClassroomMaterials     ClassroomMaterial[]          @relation("ClassroomMaterialAuthor")
+  topicAttemptEvidence         StudentTopicAttempt[]
+  topicMasterySummaries        StudentTopicMasterySummary[]
+  uploadedApexMaterials        ApexMaterial[]               @relation("ApexMaterialUploader")
+  learningDecks                LearningDeck[]               @relation("LearningDeckStudent")
+  learningDeckJobs             LearningDeckJob[]
+  apexAiUsage                  ApexAiUsage[]
 
   @@map("users")
 }
@@ -62,16 +92,17 @@ model AuthSession {
 }
 
 model Classroom {
-  id          String            @id @default(uuid()) @db.Uuid
-  name        String            @db.VarChar(120)
-  description String?           @db.VarChar(1000)
-  ownerId     String            @map("owner_id") @db.Uuid
-  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
-  owner       User              @relation("ClassroomOwner", fields: [ownerId], references: [id], onDelete: Restrict)
-  members     ClassroomMember[]
-  quizzes     Quiz[]
-  materials   ClassroomMaterial[]
+  id            String              @id @default(uuid()) @db.Uuid
+  name          String              @db.VarChar(120)
+  description   String?             @db.VarChar(1000)
+  ownerId       String              @map("owner_id") @db.Uuid
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  owner         User                @relation("ClassroomOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  members       ClassroomMember[]
+  quizzes       Quiz[]
+  materials     ClassroomMaterial[]
+  apexMaterials ApexMaterial[]
 
   @@index([ownerId, createdAt])
   @@map("classrooms")
@@ -142,6 +173,13 @@ model Topic {
   subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Restrict)
   quizzes   Quiz[]
 
+  prerequisites      TopicPrerequisite[]          @relation("TopicPrerequisites")
+  dependents         TopicPrerequisite[]          @relation("TopicDependents")
+  questionMappings   QuestionTopic[]
+  attemptEvidence    StudentTopicAttempt[]
+  masterySummaries   StudentTopicMasterySummary[]
+  learningDeckTopics LearningDeckTopic[]
+
   @@unique([subjectId, name])
   @@index([subjectId, createdAt])
   @@map("topics")
@@ -168,29 +206,31 @@ model Quiz {
 }
 
 model QuizQuestion {
-  id              String   @id @default(uuid()) @db.Uuid
-  quizId          String   @map("quiz_id") @db.Uuid
-  orderIndex      Int      @map("order_index")
-  prompt          String   @db.VarChar(2000)
-  options         String[] @db.Text
-  correctOption   Int      @map("correct_option")
-  explanation     String?  @db.VarChar(2000)
-  quiz            Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
-  answers         QuizAnswer[]
+  id            String          @id @default(uuid()) @db.Uuid
+  quizId        String          @map("quiz_id") @db.Uuid
+  orderIndex    Int             @map("order_index")
+  prompt        String          @db.VarChar(2000)
+  options       String[]        @db.Text
+  correctOption Int             @map("correct_option")
+  explanation   String?         @db.VarChar(2000)
+  quiz          Quiz            @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  answers       QuizAnswer[]
+  topicMappings QuestionTopic[]
 
   @@unique([quizId, orderIndex])
   @@map("quiz_questions")
 }
 
 model QuizAttempt {
-  id          String       @id @default(uuid()) @db.Uuid
-  quizId      String       @map("quiz_id") @db.Uuid
-  userId      String       @map("user_id") @db.Uuid
-  scorePercent Int         @map("score_percent")
-  submittedAt DateTime     @default(now()) @map("submitted_at") @db.Timestamptz(3)
-  quiz        Quiz         @relation(fields: [quizId], references: [id], onDelete: Restrict)
-  user        User         @relation(fields: [userId], references: [id], onDelete: Restrict)
-  answers     QuizAnswer[]
+  id            String                @id @default(uuid()) @db.Uuid
+  quizId        String                @map("quiz_id") @db.Uuid
+  userId        String                @map("user_id") @db.Uuid
+  scorePercent  Int                   @map("score_percent")
+  submittedAt   DateTime              @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  quiz          Quiz                  @relation(fields: [quizId], references: [id], onDelete: Restrict)
+  user          User                  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  answers       QuizAnswer[]
+  topicEvidence StudentTopicAttempt[]
 
   @@index([userId, submittedAt])
   @@index([quizId, submittedAt])
@@ -198,15 +238,188 @@ model QuizAttempt {
 }
 
 model QuizAnswer {
-  id               String         @id @default(uuid()) @db.Uuid
-  attemptId        String         @map("attempt_id") @db.Uuid
-  questionId       String         @map("question_id") @db.Uuid
-  selectedOption   Int             @map("selected_option")
-  confidence       ConfidenceLevel
-  isCorrect        Boolean         @map("is_correct")
-  attempt          QuizAttempt     @relation(fields: [attemptId], references: [id], onDelete: Cascade)
-  question         QuizQuestion    @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  id             String          @id @default(uuid()) @db.Uuid
+  attemptId      String          @map("attempt_id") @db.Uuid
+  questionId     String          @map("question_id") @db.Uuid
+  selectedOption Int             @map("selected_option")
+  confidence     ConfidenceLevel
+  isCorrect      Boolean         @map("is_correct")
+  attempt        QuizAttempt     @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question       QuizQuestion    @relation(fields: [questionId], references: [id], onDelete: Restrict)
 
   @@unique([attemptId, questionId])
   @@map("quiz_answers")
+}
+
+model TopicPrerequisite {
+  topicId             String   @map("topic_id") @db.Uuid
+  prerequisiteTopicId String   @map("prerequisite_topic_id") @db.Uuid
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  topic               Topic    @relation("TopicPrerequisites", fields: [topicId], references: [id], onDelete: Cascade)
+  prerequisiteTopic   Topic    @relation("TopicDependents", fields: [prerequisiteTopicId], references: [id], onDelete: Cascade)
+
+  @@id([topicId, prerequisiteTopicId])
+  @@index([prerequisiteTopicId, topicId])
+  @@map("topic_prerequisites")
+}
+
+model QuestionTopic {
+  questionId String       @map("question_id") @db.Uuid
+  topicId    String       @map("topic_id") @db.Uuid
+  question   QuizQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  topic      Topic        @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@id([questionId, topicId])
+  @@index([topicId, questionId])
+  @@map("question_topics")
+}
+
+model StudentTopicAttempt {
+  attemptId     String      @map("attempt_id") @db.Uuid
+  studentId     String      @map("student_id") @db.Uuid
+  topicId       String      @map("topic_id") @db.Uuid
+  submittedAt   DateTime    @map("submitted_at") @db.Timestamptz(3)
+  responseCount Int         @map("response_count")
+  correctCount  Int         @map("correct_count")
+  attempt       QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  student       User        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  topic         Topic       @relation(fields: [topicId], references: [id], onDelete: Restrict)
+
+  @@id([attemptId, topicId])
+  @@index([studentId, topicId, submittedAt])
+  @@index([topicId, submittedAt])
+  @@map("student_topic_attempts")
+}
+
+model StudentTopicMasterySummary {
+  studentId     String   @map("student_id") @db.Uuid
+  topicId       String   @map("topic_id") @db.Uuid
+  attemptCount  Int      @default(0) @map("attempt_count")
+  responseCount Int      @default(0) @map("response_count")
+  correctCount  Int      @default(0) @map("correct_count")
+  recentScores  Json     @default("[]") @map("recent_scores") @db.JsonB
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  student       User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  topic         Topic    @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, topicId])
+  @@index([topicId, updatedAt])
+  @@map("student_topic_mastery_summaries")
+}
+
+model ApexMaterial {
+  id               String              @id @default(uuid()) @db.Uuid
+  uploadedById     String              @map("uploaded_by_id") @db.Uuid
+  classroomId      String?             @map("classroom_id") @db.Uuid
+  title            String              @db.VarChar(160)
+  originalFileName String              @map("original_file_name") @db.VarChar(255)
+  mimeType         String              @map("mime_type") @db.VarChar(100)
+  fileBytes        Bytes               @map("file_bytes") @db.ByteA
+  ingestionStatus  ApexIngestionStatus @default(PENDING) @map("ingestion_status")
+  ingestionError   String?             @map("ingestion_error") @db.VarChar(80)
+  indexedAt        DateTime?           @map("indexed_at") @db.Timestamptz(3)
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  uploadedBy       User                @relation("ApexMaterialUploader", fields: [uploadedById], references: [id], onDelete: Cascade)
+  classroom        Classroom?          @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+  generatedDecks   LearningDeck[]
+  chunks           ApexMaterialChunk[]
+  deckJobs         LearningDeckJob[]
+  aiUsage          ApexAiUsage[]
+
+  @@index([uploadedById, createdAt])
+  @@index([classroomId, createdAt])
+  @@index([ingestionStatus, createdAt])
+  @@map("apex_materials")
+}
+
+model ApexMaterialChunk {
+  id         String                      @id @default(uuid()) @db.Uuid
+  materialId String                      @map("material_id") @db.Uuid
+  sequence   Int
+  content    String                      @db.Text
+  isEmbedded Boolean                     @default(false) @map("is_embedded")
+  embedding  Unsupported("vector(768)")?
+  createdAt  DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
+  material   ApexMaterial                @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@unique([materialId, sequence])
+  @@index([materialId, sequence])
+  @@map("apex_material_chunks")
+}
+
+model LearningDeck {
+  id               String              @id @default(uuid()) @db.Uuid
+  studentId        String              @map("student_id") @db.Uuid
+  sourceMaterialId String?             @map("source_material_id") @db.Uuid
+  title            String              @db.VarChar(160)
+  modelName        String              @map("model_name") @db.VarChar(100)
+  cacheKey         String?             @map("cache_key") @db.VarChar(64)
+  slides           Json                @db.JsonB
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  student          User                @relation("LearningDeckStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  sourceMaterial   ApexMaterial?       @relation(fields: [sourceMaterialId], references: [id], onDelete: SetNull)
+  topics           LearningDeckTopic[]
+  jobs             LearningDeckJob[]
+
+  @@unique([studentId, cacheKey])
+  @@index([studentId, createdAt])
+  @@map("learning_decks")
+}
+
+model LearningDeckTopic {
+  deckId  String       @map("deck_id") @db.Uuid
+  topicId String       @map("topic_id") @db.Uuid
+  deck    LearningDeck @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  topic   Topic        @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@id([deckId, topicId])
+  @@index([topicId])
+  @@map("learning_deck_topics")
+}
+
+model LearningDeckJob {
+  id                 String                @id @default(uuid()) @db.Uuid
+  studentId          String                @map("student_id") @db.Uuid
+  materialId         String                @map("material_id") @db.Uuid
+  deckId             String?               @map("deck_id") @db.Uuid
+  requestFingerprint String                @map("request_fingerprint") @db.VarChar(64)
+  topics             Json                  @db.JsonB
+  status             LearningDeckJobStatus @default(QUEUED)
+  progress           Int                   @default(0)
+  errorCode          String?               @map("error_code") @db.VarChar(80)
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  completedAt        DateTime?             @map("completed_at") @db.Timestamptz(3)
+  student            User                  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  material           ApexMaterial          @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  deck               LearningDeck?         @relation(fields: [deckId], references: [id], onDelete: SetNull)
+  usage              ApexAiUsage[]
+
+  @@unique([studentId, requestFingerprint])
+  @@index([studentId, createdAt])
+  @@index([status, updatedAt])
+  @@map("learning_deck_jobs")
+}
+
+model ApexAiUsage {
+  id           String            @id @default(uuid()) @db.Uuid
+  userId       String            @map("user_id") @db.Uuid
+  materialId   String?           @map("material_id") @db.Uuid
+  jobId        String?           @map("job_id") @db.Uuid
+  taskType     ApexAiTaskType    @map("task_type")
+  status       ApexAiUsageStatus
+  modelName    String            @map("model_name") @db.VarChar(100)
+  latencyMs    Int               @map("latency_ms")
+  promptTokens Int?              @map("prompt_tokens")
+  outputTokens Int?              @map("output_tokens")
+  totalTokens  Int?              @map("total_tokens")
+  errorCode    String?           @map("error_code") @db.VarChar(80)
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  material     ApexMaterial?     @relation(fields: [materialId], references: [id], onDelete: SetNull)
+  job          LearningDeckJob?  @relation(fields: [jobId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([taskType, createdAt])
+  @@map("apex_ai_usage")
 }

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import api from '../../lib/api';
 import { UserRound } from 'lucide-react';
+import LearningDeckWorkspace, { TeacherLearningMaterialUpload } from './LearningDeckWorkspace';
 import './LearningWorkspace.css';
 
 const profileSubjects = ['Mathematics', 'Science', 'Computer Science', 'English'];
@@ -877,6 +878,7 @@ function TeacherWorkspace({ data, reload }) {
     <>
       <ClassroomManager classrooms={data.classrooms} onCreated={reload} />
       <ClassroomMaterials classrooms={data.classrooms} materials={data.materials} onCreated={reload} />
+      <TeacherLearningMaterialUpload classrooms={data.classrooms} />
       <TeacherPerformance classrooms={data.classrooms} />
       <SubjectManager subjects={data.subjects} onCreated={reload} />
       <QuizComposer classrooms={data.classrooms} onCreated={reload} subjects={data.subjects} />
@@ -1356,7 +1358,7 @@ function QuizAttemptForm({ quiz, onBack, onSubmitted }) {
   );
 }
 
-function StudentWorkspace({ data, reload, view }) {
+function StudentWorkspace({ data, reload, view, user }) {
   const [activeQuiz, setActiveQuiz] = useState(null);
   const [error, setError] = useState('');
   const [showAllAttempts, setShowAllAttempts] = useState(false);
@@ -1381,6 +1383,8 @@ function StudentWorkspace({ data, reload, view }) {
     <>
       {activeQuiz ? (
         <QuizAttemptForm quiz={activeQuiz} onBack={() => setActiveQuiz(null)} onSubmitted={reload} />
+      ) : view === 'student-decks' ? (
+        <LearningDeckWorkspace user={user} />
       ) : view === 'student-quizzes' ? (
         <section className="student-quiz-library" id="student-quizzes" aria-labelledby="student-quiz-library-title">
           <header className="student-quiz-library__heading">
@@ -1542,6 +1546,7 @@ function StudentSidebar({ user, view, onNavigate }) {
     { id: 'dashboard', label: 'Dashboard' },
     { id: 'student-quizzes', label: 'Quizzes' },
     { id: 'student-materials', label: 'Materials' },
+    { id: 'student-decks', label: 'Learning decks' },
     { id: 'student-leaderboard', label: 'Leaderboard' },
     { id: 'student-history', label: 'History' },
     { id: 'profile', label: 'Profile' }
@@ -1671,7 +1676,7 @@ export default function LearningWorkspace() {
                 ) : (
                   <>
                     <MetricCards metrics={data.summary} role={role} />
-                    <StudentWorkspace data={data} reload={reload} view={view} />
+                    <StudentWorkspace data={data} reload={reload} user={user} view={view} />
                   </>
                 )}
               </>

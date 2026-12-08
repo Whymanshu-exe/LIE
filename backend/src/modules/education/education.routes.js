@@ -13,7 +13,8 @@ const questionSchema = z.object({
   prompt: z.string().trim().min(1).max(2000),
   options: z.array(z.string().trim().min(1).max(500)).min(2).max(6),
   correctOption: z.number().int().min(0).max(5),
-  explanation: z.string().trim().max(2000).optional()
+  explanation: z.string().trim().max(2000).optional(),
+  topicIds: z.array(z.string().uuid()).min(1).max(20).optional()
 });
 
 router.use(authenticate);
