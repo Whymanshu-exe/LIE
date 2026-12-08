@@ -1,5 +1,6 @@
 const prisma = require('../../config/prisma');
 const httpError = require('../../utils/httpError');
+const { buildClassroomReport } = require('./classroomReport');
 
 function classroomAccessWhere(classroomId, user) {
   if (user.role === 'TEACHER') {
@@ -354,6 +355,72 @@ async function getClassroomPerformance(classroomId, teacherId, database = prisma
   };
 }
 
+async function getClassroomReport(classroomId, teacherId, database = prisma) {
+  const classroom = await database.classroom.findFirst({
+    where: { id: classroomId, ownerId: teacherId },
+    select: { id: true, name: true }
+  });
+  if (!classroom) {
+    throw httpError(404, 'CLASSROOM_NOT_FOUND', 'Classroom not found.');
+  }
+
+  const [members, rawAttempts] = await Promise.all([
+    database.classroomMember.findMany({
+      where: { classroomId },
+      include: {
+        student: { select: { id: true, name: true } }
+      }
+    }),
+    database.quizAttempt.findMany({
+      where: { quiz: { classroomId } },
+      select: {
+        userId: true,
+        scorePercent: true,
+        submittedAt: true,
+        quiz: {
+          select: {
+            title: true,
+            topic: { select: { id: true, name: true } }
+          }
+        },
+        answers: {
+          select: {
+            questionId: true,
+            selectedOption: true,
+            isCorrect: true,
+            confidence: true,
+            question: { select: { prompt: true, options: true } }
+          }
+        }
+      }
+    })
+  ]);
+
+  const students = members.map(({ student }) => ({
+    id: student.id,
+    name: student.name
+  }));
+
+  const attempts = rawAttempts.map((attempt) => ({
+    userId: attempt.userId,
+    quizTitle: attempt.quiz.title,
+    topicId: attempt.quiz.topic.id,
+    topicName: attempt.quiz.topic.name,
+    scorePercent: attempt.scorePercent,
+    submittedAt: attempt.submittedAt,
+    answers: attempt.answers.map((answer) => ({
+      questionId: answer.questionId,
+      prompt: answer.question.prompt,
+      options: answer.question.options,
+      selectedOption: answer.selectedOption,
+      isCorrect: answer.isCorrect,
+      confidence: answer.confidence
+    }))
+  }));
+
+  return buildClassroomReport({ classroom, students, attempts });
+}
+
 module.exports = {
   createClassroom,
   createClassroomMaterial,
@@ -361,6 +428,7 @@ module.exports = {
   enrollStudent,
   getClassroomLeaderboard,
   getClassroomPerformance,
+  getClassroomReport,
   getClassroom,
   listClassroomMaterials,
   listClassrooms,
