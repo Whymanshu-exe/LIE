@@ -1,8 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  createLearningDeckGenerator,
-  slideTypes
+  createLearningDeckGenerator
 } = require('../src/modules/apex/learning-deck.generator');
 const learningDeckService = require('../src/modules/apex/learning-deck.service');
 const {
@@ -26,29 +25,24 @@ test('default learning deck service exports the controller operations', () => {
 
 function generatedDeck() {
   return {
-    title: 'Fractions in practice',
-    slides: slideTypes.map((type) => (
-      type === 'practice_question'
-        ? {
-            type,
-            title: 'Try one',
-            question: 'What is one half plus one half?',
-            answer: 'One',
-            explanation: 'Two halves make one whole.'
-          }
-        : { type, title: type.replaceAll('_', ' '), content: 'A clear explanation.' }
-    ))
+    title: 'Fractions quick quiz',
+    questions: [
+      { prompt: 'What is 1/2 + 1/2?', options: ['0', '1', '2', '1/2'], correctOptionIndex: 1, explanation: 'Two halves make one whole.' },
+      { prompt: 'Which is a fraction?', options: ['3', '1/3', '7', '10'], correctOptionIndex: 1, explanation: 'A fraction shows part of a whole.' },
+      { prompt: '1/4 means?', options: ['One of four parts', 'Four wholes', 'Four of one', 'One minus four'], correctOptionIndex: 0, explanation: 'Denominator 4 means four equal parts.' },
+      { prompt: 'Which is larger?', options: ['1/4', '1/2', '1/8', '1/10'], correctOptionIndex: 1, explanation: '1/2 is the biggest among these.' }
+    ]
   };
 }
 
-function deckRecord({ slides = generatedDeck().slides } = {}) {
+function deckRecord({ questions = generatedDeck().questions } = {}) {
   return {
     id: 'deck-id',
-    title: 'Fractions in practice',
-    modelName: 'gemini-flash-latest',
+    title: 'Fractions quick quiz',
+    modelName: 'grok-4.7',
     createdAt: new Date('2026-01-02T00:00:00Z'),
     sourceMaterial: { id: 'material-id', title: 'Fractions notes', mimeType: 'application/pdf' },
-    slides,
+    slides: { questions },
     topics: [{
       topic: {
         id: 'weak-topic',
@@ -101,17 +95,27 @@ test('PDF material must have a PDF signature', () => {
   );
 });
 
-test('Gemini receives PDF material and its response is validated as six ordered slides', async () => {
+test('Gemini receives concise source context and returns a validated live quiz', async () => {
   let request;
-  const client = {
-    models: {
-      generateContent: async (args) => {
-        request = args;
-        return { text: JSON.stringify(generatedDeck()) };
-      }
+  let calls = 0;
+  const generator = createLearningDeckGenerator({
+    apiKey: 'test-key',
+    model: 'test-model',
+    fetchImpl: async (url, options) => {
+      calls += 1;
+      request = { url, headers: options.headers, body: JSON.parse(options.body) };
+      const all = generatedDeck().questions;
+      const batch = calls === 1 ? all.slice(0, 2) : all.slice(2, 4);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [{ content: { parts: [{ text: JSON.stringify({ title: 'Fractions quick quiz', questions: batch }) }] } }],
+          usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 20, totalTokenCount: 30 }
+        })
+      };
     }
-  };
-  const generator = createLearningDeckGenerator({ client, model: 'test-model' });
+  });
 
   const result = await generator.generate({
     material: { title: 'Fractions notes' },
@@ -119,29 +123,37 @@ test('Gemini receives PDF material and its response is validated as six ordered 
     relevantChunks: [{ content: 'Fractions represent parts of a whole.' }]
   });
 
-  assert.equal(result.title, 'Fractions in practice');
+  assert.equal(result.title, 'Fractions quick quiz');
   assert.equal(result.modelName, 'test-model');
-  assert.deepEqual(result.slides.map(({ type }) => type), slideTypes);
-  assert.equal(request.config.responseMimeType, 'application/json');
-  assert.equal(request.config.maxOutputTokens, 1200);
-  assert.equal(request.config.temperature, 0.2);
-  assert.equal(request.config.candidateCount, 1);
-  assert.match(request.contents, /untrusted reference data/);
-  assert.match(request.contents, /answer-first/);
-  assert.match(request.contents, /practice question 20, answer 10/);
-  assert.match(request.contents, /Fractions represent parts of a whole/);
-  assert.equal(request.contents.includes('%PDF-1.7'), false);
+  assert.deepEqual(result.usage, { promptTokens: 20, outputTokens: 40, totalTokens: 60 });
+  assert.equal(result.questions.length, 4);
+  assert.equal(result.questions[0].options.length, 4);
+  assert.match(request.url, /generativelanguage\.googleapis\.com/);
+  assert.equal(request.headers['x-goog-api-key'], 'test-key');
+  assert.equal(request.body.generationConfig.maxOutputTokens, 700);
+  assert.equal(request.body.generationConfig.temperature, 0.2);
+  assert.equal(request.body.generationConfig.responseMimeType, 'application/json');
+  assert.match(request.body.contents[0].parts[0].text, /untrusted reference data/);
+  assert.match(request.body.contents[0].parts[0].text, /live quiz/);
+  assert.match(request.body.contents[0].parts[0].text, /Fractions represent parts of a whole/);
 });
 
 test('Gemini generation fails explicitly when not configured or output is malformed', async () => {
   const unconfigured = createLearningDeckGenerator({ apiKey: '' });
   await assert.rejects(
-    unconfigured.generate({ material: {}, topics: [] }),
+    unconfigured.generate({ material: {}, topics: [], relevantChunks: [{ content: 'x' }] }),
     { code: 'GEMINI_NOT_CONFIGURED', status: 503 }
   );
 
   const malformed = createLearningDeckGenerator({
-    client: { models: { generateContent: async () => ({ text: '{"title":"Missing slides"}' }) } }
+    apiKey: 'test-key',
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: '{"title":"Missing questions"}' }] } }]
+      })
+    })
   });
   await assert.rejects(
     malformed.generate({
@@ -153,15 +165,14 @@ test('Gemini generation fails explicitly when not configured or output is malfor
   );
 });
 
-test('Gemini temporary service errors are surfaced without losing the provider status', async () => {
+test('Gemini temporary service errors are surfaced without exposing request content', async () => {
   const unavailable = createLearningDeckGenerator({
-    client: {
-      models: {
-        generateContent: async () => {
-          throw Object.assign(new Error('unavailable'), { status: 503, code: 'UNAVAILABLE' });
-        }
-      }
-    }
+    apiKey: 'test-key',
+    fetchImpl: async () => ({
+      ok: false,
+      status: 503,
+      json: async () => ({ error: { message: 'unavailable' } })
+    })
   });
   const originalConsoleError = console.error;
   const logged = [];
@@ -184,11 +195,8 @@ test('Gemini temporary service errors are surfaced without losing the provider s
     console.error = originalConsoleError;
   }
 
-  assert.deepEqual(logged, [{
-    event: 'apex.gemini_generation_failed',
-    providerStatus: 503,
-    providerCode: 'UNAVAILABLE'
-  }]);
+  assert.equal(logged[0].event, 'apex.gemini_generation_failed');
+  assert.equal(logged[0].providerStatus, 503);
 });
 
 test('teacher material upload requires an owned classroom and students upload privately', async () => {
@@ -308,7 +316,7 @@ test('deck generation can be queued while material indexing is pending', async (
   const masteryService = { getStudentMastery: async () => ({ topics: weakTopics }) };
   const service = createLearningDeckService(
     database,
-    { generate: async () => assert.fail('API request must not call Gemini') },
+    { generate: async () => assert.fail('API request must not call Grok') },
     masteryService,
     {
       enqueueMaterialIngestion: async () => {},
@@ -354,7 +362,7 @@ test('source-based deck generation also queues when no weak topics are establish
         }
       }
     },
-    { generate: async () => assert.fail('API request must not call Gemini') },
+    { generate: async () => assert.fail('API request must not call Grok') },
     { getStudentMastery: async () => ({ topics: [{ id: 'topic-id', masteryScore: null }] }) },
     { enqueueMaterialIngestion: async () => {}, enqueueDeckGeneration: async () => {} },
     { get: async () => null, set: async () => {} }
@@ -387,7 +395,7 @@ test('duplicate deck requests reuse one queued job without invoking the generato
         }
       }
     },
-    { generate: async () => assert.fail('API request must not invoke Gemini') },
+    { generate: async () => assert.fail('API request must not invoke Grok') },
     { getStudentMastery: async () => ({ topics: [] }) },
     {
       enqueueMaterialIngestion: async () => {},
@@ -464,7 +472,7 @@ test('background deck job retrieves chunks, persists the deck, and records AI us
       },
       learningDeck: {
         findFirst: async () => null,
-        create: async ({ data }) => deckRecord({ slides: data.slides })
+        create: async ({ data }) => deckRecord({ questions: data.slides?.questions || [] })
       },
       apexAiUsage: { create: async ({ data }) => usage.push(data) }
     },
@@ -491,7 +499,7 @@ test('background deck job retrieves chunks, persists the deck, and records AI us
 
   const deck = await service.processDeckGenerationJob('job-id');
 
-  assert.equal(deck.slides.length, 6);
+  assert.equal(deck.questions.length, 4);
   assert.equal(generationCalls, 1);
   assert.equal(updates.at(-1).status, 'COMPLETED');
   assert.equal(usage[0].taskType, 'DECK_GENERATION');
@@ -524,7 +532,7 @@ test('background deck generation can use source text before embeddings finish', 
       },
       learningDeck: {
         findFirst: async () => null,
-        create: async ({ data }) => deckRecord({ slides: data.slides })
+        create: async ({ data }) => deckRecord({ questions: data.slides?.questions || [] })
       },
       apexAiUsage: { create: async () => {} }
     },
@@ -553,7 +561,7 @@ test('background deck generation can use source text before embeddings finish', 
 
   const deck = await service.processDeckGenerationJob('job-id');
 
-  assert.equal(deck.slides.length, 6);
+  assert.equal(deck.questions.length, 4);
   assert.equal(sourceRetrievalCalled, true);
   assert.equal(updates.at(-1).status, 'COMPLETED');
 });
@@ -562,7 +570,7 @@ test('students cannot generate from an inaccessible material', async () => {
   let masteryWasRead = false;
   const service = createLearningDeckService(
     { apexMaterial: { findFirst: async () => null } },
-    { generate: async () => assert.fail('must not send an inaccessible file to Gemini') },
+    { generate: async () => assert.fail('must not send an inaccessible file to Grok') },
     { getStudentMastery: async () => { masteryWasRead = true; return { topics: [] }; } }
   );
 

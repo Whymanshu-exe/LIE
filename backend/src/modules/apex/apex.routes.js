@@ -79,6 +79,16 @@ router.get(
   deckController.getStudentDeckJob
 );
 router.get(
+  '/student/decks/jobs/:jobId/events',
+  authorize('STUDENT'),
+  validate(z.object({
+    body: empty,
+    params: z.object({ jobId: z.string().uuid() }),
+    query: emptyQuery
+  })),
+  deckController.streamStudentDeckJob
+);
+router.get(
   '/student/decks/:deckId',
   authorize('STUDENT'),
   validate(z.object({
@@ -87,6 +97,27 @@ router.get(
     query: emptyQuery
   })),
   deckController.getStudentDeck
+);
+router.post(
+  '/student/decks/explain',
+  authorize('STUDENT'),
+  learningDeckRateLimiter,
+  validate(z.object({
+    body: z.object({
+      materialId: z.string().uuid(),
+      questionIndex: z.number().int().min(0).max(20).optional(),
+      selectedOptionIndex: z.number().int().min(0).max(3).nullable().optional(),
+      question: z.object({
+        prompt: z.string().trim().min(1).max(220),
+        options: z.array(z.string().trim().min(1).max(120)).min(2).max(6),
+        correctOptionIndex: z.number().int().min(0).max(5),
+        explanation: z.string().trim().max(300).optional().default('')
+      }).strict()
+    }).strict(),
+    params: emptyParams,
+    query: emptyQuery
+  })),
+  deckController.explainDeckQuestion
 );
 router.get(
   '/topics/:topicId/prerequisites',

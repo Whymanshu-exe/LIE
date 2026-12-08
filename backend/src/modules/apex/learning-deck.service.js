@@ -7,13 +7,14 @@ const { createLearningDeckGenerator } = require('./learning-deck.generator');
 const { createDocumentIndexService } = require('./document-index.service');
 const apexQueue = require('./apex.queue');
 const apexCache = require('./apex.cache');
+const apexEvents = require('./apex.events');
 const { STRONG_MASTERY_THRESHOLD } = require('./intelligence/mastery.engine');
 
 const MAX_TEXT_BYTES = 100 * 1024;
 const MAX_DECK_TOPICS = 3;
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 50;
-const DECK_PROMPT_VERSION = 'v4';
+const DECK_PROMPT_VERSION = 'v5-live-quiz';
 
 function normalizeMaterialFile(file) {
   if (!file?.buffer?.length) {
@@ -195,6 +196,19 @@ function createLearningDeckService(
     })).digest('hex');
   }
 
+  async function publishJobUpdate(jobId) {
+    try {
+      if (!database.learningDeckJob?.findUnique) return;
+      const job = await database.learningDeckJob.findUnique({
+        where: { id: jobId },
+        include: { deck: { include: deckInclude } }
+      });
+      if (job) await apexEvents.publishJob(jobId, mapJob(job));
+    } catch {
+      // best effort
+    }
+  }
+
   async function generateStudentDeck(studentId, materialId) {
     const material = await getAvailableMaterial(studentId, materialId);
     const topics = await selectWeakTopics(studentId);
@@ -258,12 +272,14 @@ function createLearningDeckService(
         where: { id: job.id },
         data: { status: 'FAILED', errorCode: 'QUEUE_UNAVAILABLE' }
       });
+      await publishJobUpdate(job.id);
       throw httpError(
         503,
         'APEX_QUEUE_UNAVAILABLE',
         'Deck generation is temporarily unavailable. Please try again later.'
       );
     }
+    await publishJobUpdate(job.id);
     return { cached: false, deck: null, job: mapJob(job) };
   }
 
@@ -301,6 +317,8 @@ function createLearningDeckService(
       where: { id: jobId },
       data: { status: 'PROCESSING', progress: 10, errorCode: null }
     });
+    await publishJobUpdate(jobId);
+    await apexEvents.publishJob(jobId, { id: job.id, status: 'PROCESSING', progress: 10, errorCode: null, createdAt: job.createdAt, completedAt: null, partialDeck: { title: job.material?.title || 'Live quiz', questions: [] }, deck: null });
 
     const topics = job.topics;
     const cacheKey = `apex:deck:${job.studentId}:${job.requestFingerprint}`;
@@ -342,14 +360,46 @@ function createLearningDeckService(
         where: { id: jobId },
         data: { progress: 35 }
       });
+      await publishJobUpdate(jobId);
       try {
+        let lastPublished = 0;
         generated = await generator.generate({
           material: job.material,
           topics,
-          relevantChunks
+          relevantChunks,
+          onPartial: async (partial) => {
+            const questionCount = Array.isArray(partial?.questions) ? partial.questions.length : 0;
+            if (questionCount <= lastPublished && !partial?.title) return;
+            lastPublished = Math.max(lastPublished, questionCount);
+            const progress = Math.min(95, 40 + Math.round((questionCount / 4) * 50));
+            await database.learningDeckJob.update({
+              where: { id: jobId },
+              data: { progress, errorCode: null }
+            }).catch(() => {});
+            const partialDeck = {
+              title: partial.title || job.material?.title || 'Live quiz',
+              questions: partial.questions || []
+            };
+            await cache.set(`apex:jobpartial:${jobId}`, partialDeck);
+            await apexEvents.publishJob(jobId, {
+              id: job.id,
+              status: 'PROCESSING',
+              progress,
+              errorCode: null,
+              createdAt: job.createdAt,
+              completedAt: null,
+              partialDeck,
+              deck: null
+            });
+          }
         });
         await cache.set(generatedCacheKey, generated);
       } catch (error) {
+        await database.learningDeckJob.update({
+          where: { id: jobId },
+          data: { status: 'FAILED', errorCode: error.code || 'GENERATION_FAILED' }
+        }).catch(() => {});
+        await publishJobUpdate(jobId);
         await recordGenerationUsage(database, {
           userId: job.studentId,
           materialId: job.materialId,
@@ -372,7 +422,7 @@ function createLearningDeckService(
           title: generated.title,
           modelName: generated.modelName,
           cacheKey: job.requestFingerprint,
-          slides: generated.slides,
+          slides: { questions: generated.questions },
           ...(topics.length
             ? { topics: { create: topics.map(({ id }) => ({ topicId: id })) } }
             : {})
@@ -390,6 +440,7 @@ function createLearningDeckService(
 
     const mappedDeck = mapDeck(deck, true);
     await completeJob(database, job, deck.id);
+    await publishJobUpdate(job.id);
     await cache.set(cacheKey, mappedDeck);
     if (!generationWasCached) {
       await recordGenerationUsage(database, {
@@ -411,7 +462,12 @@ function createLearningDeckService(
       include: { deck: { include: deckInclude } }
     });
     if (!job) throw httpError(404, 'LEARNING_DECK_JOB_NOT_FOUND', 'Learning deck job not found.');
-    return mapJob(job);
+    const mapped = mapJob(job);
+    if (mapped.status !== 'COMPLETED') {
+      const partialDeck = await cache.get(`apex:jobpartial:${jobId}`);
+      if (partialDeck?.questions?.length) mapped.partialDeck = partialDeck;
+    }
+    return mapped;
   }
 
   async function listStudentDecks(studentId, { cursor, limit = DEFAULT_PAGE_SIZE } = {}) {
@@ -429,6 +485,23 @@ function createLearningDeckService(
       decks: decks.map((deck) => mapDeck(deck, false)),
       nextCursor: hasMore ? decks.at(-1).id : null
     };
+  }
+
+  async function explainDeckQuestion(studentId, { materialId, question, selectedOptionIndex }) {
+    const material = await getAvailableMaterial(studentId, materialId);
+    const selectedOption = Number.isInteger(selectedOptionIndex)
+      ? question.options?.[selectedOptionIndex]
+      : null;
+    const queries = [question.prompt, ...(question.options || [])].filter(Boolean).slice(0, 8);
+    const relevantChunks = material.ingestionStatus === 'READY'
+      ? await documentIndex.retrieveRelevantChunks({ materialId: material.id, queries })
+      : await documentIndex.retrieveSourceChunks({ materialId: material.id, queries });
+    return generator.explainAnswer({
+      material,
+      question,
+      selectedOption,
+      relevantChunks
+    });
   }
 
   async function getStudentDeck(studentId, deckId) {
@@ -450,6 +523,7 @@ function createLearningDeckService(
 
   return {
     deleteMaterial,
+    explainDeckQuestion,
     generateStudentDeck,
     getStudentDeck,
     getStudentDeckJob,
@@ -548,7 +622,12 @@ function mapDeck(deck, includeSlides) {
       subject: topic.subject
     }))
   };
-  if (includeSlides) result.slides = deck.slides;
+  if (includeSlides) {
+    const payload = deck.slides || {};
+    // Backward compat: old decks stored slides[], new stores questions[]
+    result.questions = Array.isArray(payload.questions) ? payload.questions : Array.isArray(payload) ? [] : [];
+    result.slides = Array.isArray(payload) ? payload : [];
+  }
   return result;
 }
 
@@ -560,6 +639,7 @@ function mapJob(job) {
     errorCode: job.errorCode,
     createdAt: job.createdAt,
     completedAt: job.completedAt,
+    partialDeck: job.partialDeck || null,
     deck: job.deck ? mapDeck(job.deck, true) : null
   };
 }

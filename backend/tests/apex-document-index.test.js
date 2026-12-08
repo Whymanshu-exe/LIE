@@ -1,13 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  EMBEDDING_DIMENSIONS,
   MAX_CHUNK_CHARACTERS,
   MAX_RETRIEVED_CHUNKS,
   createDocumentIndexService,
   selectRelevantChunks,
-  splitDocument,
-  vectorLiteral
+  splitDocument
 } = require('../src/modules/apex/document-index.service');
 
 test('document splitting bounds chunk size and retains a small overlap', () => {
@@ -34,7 +32,7 @@ test('source retrieval selects topic-relevant chunks and limits the context', ()
   assert.equal(relevant[0].content, 'ABAP tables passage 0.');
 });
 
-test('source passages can be retrieved before background embeddings complete', async () => {
+test('source passages can be ranked while background indexing is incomplete', async () => {
   const service = createDocumentIndexService({
     apexMaterial: {
       findUnique: async () => ({
@@ -53,17 +51,30 @@ test('source passages can be retrieved before background embeddings complete', a
   assert.match(chunks[0].content, /ABAP tables/);
 });
 
-test('pgvector serialization rejects malformed embedding dimensions and values', () => {
-  const vector = vectorLiteral(Array(EMBEDDING_DIMENSIONS).fill(0.25));
-  assert.equal(vector.split(',').length, EMBEDDING_DIMENSIONS);
-  assert.ok(vector.startsWith('[') && vector.endsWith(']'));
+test('document indexing stores chunks and marks the material ready without AI embedding calls', async () => {
+  const updates = [];
+  let createdChunks;
+  const service = createDocumentIndexService({
+    apexMaterial: {
+      findUnique: async () => ({
+        id: 'material-id',
+        title: 'ABAP notes',
+        mimeType: 'text/plain',
+        fileBytes: Buffer.from('ABAP tables organize business data.')
+      }),
+      update: async ({ data }) => updates.push(data)
+    },
+    apexMaterialChunk: {
+      createMany: async ({ data }) => { createdChunks = data; }
+    }
+  });
 
-  assert.throws(
-    () => vectorLiteral([0.1, 0.2]),
-    { code: 'INVALID_EMBEDDING_RESPONSE', status: 502 }
-  );
-  assert.throws(
-    () => vectorLiteral(Array(EMBEDDING_DIMENSIONS).fill(Number.NaN)),
-    { code: 'INVALID_EMBEDDING_RESPONSE', status: 502 }
-  );
+  await service.indexMaterial('material-id');
+
+  assert.deepEqual(createdChunks, [{
+    materialId: 'material-id',
+    sequence: 0,
+    content: 'ABAP tables organize business data.'
+  }]);
+  assert.equal(updates.at(-1).ingestionStatus, 'READY');
 });

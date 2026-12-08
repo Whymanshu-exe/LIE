@@ -8,6 +8,7 @@ const { createDocumentIndexService } = require('../modules/apex/document-index.s
 const { createLearningDeckService } = require('../modules/apex/learning-deck.service');
 const apexQueue = require('../modules/apex/apex.queue');
 const apexCache = require('../modules/apex/apex.cache');
+const apexEvents = require('../modules/apex/apex.events');
 
 function createApexWorker({
   database = prisma,
@@ -41,7 +42,7 @@ function createApexWorker({
   }, {
     connection,
     concurrency: 2,
-    lockDuration: config.geminiTimeoutMs + 30_000,
+    lockDuration: (config.geminiTimeoutMs * 4) + 30_000,
     maxStalledCount: 2
   });
 
@@ -57,13 +58,33 @@ function createApexWorker({
           where: { id: job.data.jobId, status: { not: 'COMPLETED' } },
           data: { status: 'FAILED', errorCode }
         });
-    update.catch((updateError) => {
-      console.error(JSON.stringify({
-        event: 'apex.job_failure_state_update_failed',
-        jobType: job.name,
-        errorName: updateError.name
-      }));
-    });
+    update
+      .then(async () => {
+        if (job.name === 'generate-deck' && job.data?.jobId) {
+          const failedJob = await database.learningDeckJob.findUnique({
+            where: { id: job.data.jobId },
+            include: { deck: { include: { sourceMaterial: { select: { id: true, title: true, mimeType: true } }, topics: { select: { topic: { select: { id: true, name: true, subject: { select: { id: true, name: true } } } } } } } } }
+          });
+          if (failedJob) {
+            await apexEvents.publishJob(job.data.jobId, {
+              id: failedJob.id,
+              status: failedJob.status,
+              progress: failedJob.progress,
+              errorCode: failedJob.errorCode,
+              createdAt: failedJob.createdAt,
+              completedAt: failedJob.completedAt,
+              deck: null
+            });
+          }
+        }
+      })
+      .catch((updateError) => {
+        console.error(JSON.stringify({
+          event: 'apex.job_failure_state_update_failed',
+          jobType: job.name,
+          errorName: updateError.name
+        }));
+      });
   });
 
   worker.on('error', (error) => {

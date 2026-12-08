@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import api from '../../lib/api';
 
 const noClassrooms = [];
@@ -231,27 +231,98 @@ export function TeacherLearningMaterialUpload({ classrooms }) {
   );
 }
 
-function DeckSlides({ deck }) {
+function LiveQuiz({ deck, materialId }) {
+  const [answers, setAnswers] = useState({});
+  const [explanations, setExplanations] = useState({});
+  const [loading, setLoading] = useState({});
+  const questions = Array.isArray(deck.questions) ? deck.questions : [];
+
+  async function askAi(index) {
+    const q = questions[index];
+    if (!q || !materialId) return;
+    setLoading((s) => ({ ...s, [index]: true }));
+    try {
+      const { data } = await api.post('/v1/apex/student/decks/explain', {
+        materialId,
+        questionIndex: index,
+        selectedOptionIndex: Number.isInteger(answers[index]) ? answers[index] : null,
+        question: q
+      });
+      setExplanations((s) => ({ ...s, [index]: data.data?.explanation || data.explanation || 'No explanation returned.' }));
+    } catch (error) {
+      setExplanations((s) => ({ ...s, [index]: getError(error, 'Could not get AI explanation.') }));
+    } finally {
+      setLoading((s) => ({ ...s, [index]: false }));
+    }
+  }
+
+  if (!questions.length) {
+    if (Array.isArray(deck.slides) && deck.slides.length) {
+      return (
+        <section className="learning-deck-slides">
+          {deck.slides.map((slide, index) => (
+            <article className="learning-deck-slide" key={`${deck.id}-${index}`}>
+              <p className="workspace-eyebrow">Slide {index + 1}</p>
+              <h3>{slide.title}</h3>
+              <p className="learning-deck-slide__content">{slide.content || slide.question}</p>
+            </article>
+          ))}
+        </section>
+      );
+    }
+    return <p className="workspace-empty">Generating questions…</p>;
+  }
+
   return (
-    <section className="learning-deck-slides" aria-label="Learning deck slides">
-      {deck.slides.map((slide, index) => (
-        <article className="learning-deck-slide" key={`${slide.type}-${index}`}>
-          <p className="workspace-eyebrow">SLIDE {String(index + 1).padStart(2, '0')}</p>
-          <h3>{slide.title}</h3>
-          {slide.type === 'practice_question' ? (
+    <section className="learning-deck-slides">
+      {questions.map((q, index) => {
+        const selected = answers[index];
+        const answered = Number.isInteger(selected);
+        const correct = answered && selected === q.correctOptionIndex;
+        return (
+          <article className="learning-deck-slide" key={`${deck.id}-q-${index}`}>
+            <p className="workspace-eyebrow">Question {index + 1} of {Math.max(questions.length, 4)}</p>
+            <h3>{q.prompt}</h3>
             <div className="learning-deck-practice">
-              <p>{slide.question}</p>
-              <details>
-                <summary>Show answer and explanation</summary>
-                <p><strong>Answer:</strong> {slide.answer}</p>
-                <p>{slide.explanation}</p>
-              </details>
+              <div style={{ display: 'grid', gap: 8 }}>
+                {(q.options || []).map((option, optionIndex) => (
+                  <button
+                    key={optionIndex}
+                    type="button"
+                    className={`workspace-button workspace-button--secondary${selected === optionIndex ? ' is-active' : ''}`}
+                    style={{ textAlign: 'left', justifyContent: 'flex-start' }}
+                    onClick={() => setAnswers((s) => ({ ...s, [index]: optionIndex }))}
+                  >
+                    {String.fromCharCode(65 + optionIndex)}. {option}
+                  </button>
+                ))}
+              </div>
+              {answered && (
+                <p className={correct ? 'workspace-notice' : 'workspace-error'} role="status" style={{ marginTop: 10 }}>
+                  {correct ? 'Correct.' : `Not quite. Correct answer: ${String.fromCharCode(65 + q.correctOptionIndex)}.`}
+                </p>
+              )}
+              {answered && !correct && (
+                <div style={{ marginTop: 8 }}>
+                  <button
+                    type="button"
+                    className="workspace-button"
+                    disabled={loading[index]}
+                    onClick={() => askAi(index)}
+                  >
+                    {loading[index] ? 'Asking AI…' : 'Ask AI why'}
+                  </button>
+                </div>
+              )}
+              {(explanations[index] || (answered && q.explanation)) && (
+                <p style={{ marginTop: 10 }}>
+                  <strong>Explanation:</strong> {explanations[index] || q.explanation}
+                </p>
+              )}
             </div>
-          ) : (
-            <p className="learning-deck-slide__content">{slide.content}</p>
-          )}
-        </article>
-      ))}
+          </article>
+        );
+      })}
     </section>
   );
 }
@@ -270,6 +341,7 @@ export default function LearningDeckWorkspace({ user }) {
   const [working, setWorking] = useState(false);
   const [openingId, setOpeningId] = useState('');
   const [error, setError] = useState('');
+  const selectedMaterialRef = useRef(null);
 
   const reload = useCallback(async () => {
     const [materialsResponse, decksResponse, masteryResponse] = await Promise.all([
@@ -277,12 +349,12 @@ export default function LearningDeckWorkspace({ user }) {
       api.get('/v1/apex/student/decks'),
       api.get('/v1/apex/student/mastery')
     ]);
-    const availableMaterials = materialsResponse.data.data.materials;
+    const availableMaterials = materialsResponse.data?.data?.materials || [];
     setMaterials(availableMaterials);
-    setMaterialCursor(materialsResponse.data.data.nextCursor);
-    setDecks(decksResponse.data.data.decks);
-    setDeckCursor(decksResponse.data.data.nextCursor);
-    setTopics(masteryResponse.data.data.topics);
+    setMaterialCursor(materialsResponse.data?.data?.nextCursor || null);
+    setDecks(decksResponse.data?.data?.decks || []);
+    setDeckCursor(decksResponse.data?.data?.nextCursor || null);
+    setTopics(masteryResponse.data?.data?.topics || []);
     setSelectedMaterialId((current) => (
       availableMaterials.some((material) => material.id === current)
         ? current
@@ -296,45 +368,88 @@ export default function LearningDeckWorkspace({ user }) {
   useEffect(() => {
     if (!pendingJob?.id) return undefined;
     let cancelled = false;
+    let finished = false;
+    let source;
     let timer;
 
+    const applyJob = (job) => {
+      if (cancelled || !job) return false;
+      setPendingJob(job);
+      if (job.partialDeck?.questions?.length) {
+        setActiveDeck((current) => ({
+          id: current?.id || `pending-${job.id}`,
+          title: job.partialDeck.title || current?.title || 'Generating quiz…',
+          modelName: current?.modelName || 'Generating…',
+          createdAt: current?.createdAt || new Date().toISOString(),
+          sourceMaterial: current?.sourceMaterial || selectedMaterialRef.current || null,
+          topics: current?.topics || [],
+          questions: job.partialDeck.questions,
+          partial: job.status !== 'COMPLETED'
+        }));
+      }
+      if (job.status === 'COMPLETED' && job.deck) {
+        finished = true;
+        setActiveDeck(job.deck);
+        setDecks((current) => [job.deck, ...current.filter(({ id }) => id !== job.deck.id)]);
+        setPendingJob(null);
+        setWorking(false);
+        return true;
+      }
+      if (job.status === 'FAILED') {
+        finished = true;
+        setError(job.errorCode ? `Quiz generation failed (${job.errorCode}). Please try again.` : 'Quiz generation failed. Please try again.');
+        setPendingJob(null);
+        setWorking(false);
+        return true;
+      }
+      return false;
+    };
+
+    let failures = 0;
     async function pollJob() {
+      if (cancelled || finished) return;
       try {
-        const { data: response } = await api.get(
-          `/v1/apex/student/decks/jobs/${pendingJob.id}`
-        );
-        const job = response.data.job;
-        if (cancelled) return;
-        setPendingJob(job);
-        if (job.status === 'COMPLETED' && job.deck) {
-          setActiveDeck(job.deck);
-          setDecks((current) => [
-            job.deck,
-            ...current.filter(({ id }) => id !== job.deck.id)
-          ]);
-          setPendingJob(null);
-          setWorking(false);
-          return;
-        }
-        if (job.status === 'FAILED') {
-          setError('Deck generation failed. Please try again.');
-          setPendingJob(null);
-          setWorking(false);
-          return;
-        }
-        timer = window.setTimeout(pollJob, 1500);
+        const { data: response } = await api.get(`/v1/apex/student/decks/jobs/${pendingJob.id}`);
+        const job = response.data?.job || response.data?.data?.job;
+        failures = 0;
+        if (applyJob(job)) return;
       } catch (requestError) {
-        if (!cancelled) {
-          setError(getError(requestError, 'Could not check deck generation status.'));
-          setPendingJob(null);
-          setWorking(false);
+        failures += 1;
+        if (!cancelled && !finished && failures >= 3) {
+          setError(getError(requestError, 'Could not check quiz generation status.'));
         }
       }
+      timer = window.setTimeout(pollJob, 2000);
     }
 
+    const baseURL = (api.defaults.baseURL || '/api').replace(/\/$/, '');
+    const streamUrl = `${baseURL}/v1/apex/student/decks/jobs/${pendingJob.id}/events`;
+    // Start polling immediately as a reliable fallback (SSE may be buffered/misconfigured).
     pollJob();
+    if (typeof EventSource !== 'undefined') {
+      source = new EventSource(streamUrl, { withCredentials: true });
+      source.addEventListener('job', (event) => {
+        try {
+          const done = applyJob(JSON.parse(event.data));
+          if (done && source) {
+            source.close();
+            source = null;
+          }
+        } catch {
+          // ignore malformed event
+        }
+      });
+      source.onerror = () => {
+        if (source) {
+          source.close();
+          source = null;
+        }
+      };
+    }
+
     return () => {
       cancelled = true;
+      if (source) source.close();
       window.clearTimeout(timer);
     };
   }, [pendingJob?.id]);
@@ -363,19 +478,18 @@ export default function LearningDeckWorkspace({ user }) {
           params: { limit: 20 }
         });
         if (!active) return;
-        const updates = new Map(
-          response.data.materials.map((material) => [material.id, material])
-        );
+        const materials = response.data?.data?.materials || [];
+        const updates = new Map(materials.map((material) => [material.id, material]));
         setMaterials((current) => current.map((material) => (
           updates.get(material.id) || material
         )));
-        timer = window.setTimeout(refreshMaterialStatus, 2500);
+        timer = window.setTimeout(refreshMaterialStatus, 6000);
       } catch {
-        if (active) timer = window.setTimeout(refreshMaterialStatus, 5000);
+        if (active) timer = window.setTimeout(refreshMaterialStatus, 10000);
       }
     }
 
-    timer = window.setTimeout(refreshMaterialStatus, 1200);
+    timer = window.setTimeout(refreshMaterialStatus, 3000);
     return () => {
       active = false;
       window.clearTimeout(timer);
@@ -386,6 +500,7 @@ export default function LearningDeckWorkspace({ user }) {
     .filter((topic) => topic.masteryScore !== null && topic.masteryScore < 80)
     .sort((left, right) => left.masteryScore - right.masteryScore);
   const selectedMaterial = materials.find(({ id }) => id === selectedMaterialId);
+  selectedMaterialRef.current = selectedMaterial;
 
   async function generateDeck() {
     setWorking(true);
@@ -394,7 +509,7 @@ export default function LearningDeckWorkspace({ user }) {
       const { data: response } = await api.post('/v1/apex/student/decks/generate', {
         materialId: selectedMaterialId
       });
-      const result = response.data;
+      const result = response.data?.data || response.data;
       if (result.cached && result.deck) {
         setActiveDeck(result.deck);
         setDecks((current) => [
@@ -402,8 +517,21 @@ export default function LearningDeckWorkspace({ user }) {
           ...current.filter(({ id }) => id !== result.deck.id)
         ]);
         setWorking(false);
-      } else {
+      } else if (result.job) {
+        setActiveDeck({
+          id: `pending-${result.job.id}`,
+          title: 'Generating quiz…',
+          modelName: 'Generating…',
+          createdAt: new Date().toISOString(),
+          sourceMaterial: selectedMaterialRef.current || null,
+          topics: [],
+          questions: [],
+          partial: true
+        });
         setPendingJob(result.job);
+      } else {
+        setError('Could not start quiz generation.');
+        setWorking(false);
       }
     } catch (requestError) {
       setError(getError(requestError, 'Could not generate a learning deck.'));
@@ -477,9 +605,9 @@ export default function LearningDeckWorkspace({ user }) {
     <section className="learning-deck-workspace" id="student-decks" aria-labelledby="learning-deck-title">
       <header className="student-quiz-library__heading">
         <div>
-          <p className="workspace-eyebrow">APEX · EXPLAIN AND TEACH</p>
-          <h1 id="learning-deck-title">Learning decks</h1>
-          <p>Build a focused lesson from topics where you need more practice.</p>
+          <p className="workspace-eyebrow">APEX · LIVE QUIZ</p>
+          <h1 id="learning-deck-title">Live quiz</h1>
+          <p>Generate a quick AI quiz from your material and get explanations when you miss a question.</p>
         </div>
         <span className="student-quiz-library__count">{decks.length} SAVED</span>
       </header>
@@ -576,29 +704,29 @@ export default function LearningDeckWorkspace({ user }) {
               {working
                 ? `Building your deck${pendingJob ? ` (${pendingJob.progress}%)` : '…'}`
                 : selectedMaterial && selectedMaterial.ingestionStatus !== 'READY'
-                  ? 'Generate now while indexing'
+                  ? 'Generate quiz now while indexing'
                 : weakTopics.length
-                  ? 'Generate from my weak topics'
-                  : 'Generate from this material'}
+                  ? 'Generate live quiz from my weak topics'
+                  : 'Generate live quiz from this material'}
             </button>
-            {pendingJob && <p role="status">Deck generation is running in the background.</p>}
+            {pendingJob && <p role="status">Quiz generation is running{activeDeck?.partial ? ' — questions appear live.' : ' in the background.'}</p>}
           </section>
 
           {activeDeck && (
             <section className="workspace-panel">
               <header className="learning-deck-heading">
                 <div>
-                  <p className="workspace-eyebrow">GENERATED FROM {activeDeck.sourceMaterial?.title || 'SAVED MATERIAL'}</p>
+                  <p className="workspace-eyebrow">GENERATED FROM {activeDeck.sourceMaterial?.title || selectedMaterial?.title || 'SAVED MATERIAL'}</p>
                   <h2>{activeDeck.title}</h2>
-                  <p>{activeDeck.topics.length
+                  <p>{activeDeck.topics?.length
                     ? activeDeck.topics.map(({ name }) => name).join(' · ')
-                    : 'Source-based lesson'}</p>
+                    : 'Live quiz from your material'}</p>
                 </div>
-                <button className="workspace-text-button" onClick={() => setActiveDeck(null)} type="button">
-                  Close deck
+                <button className="workspace-text-button" onClick={() => { setActiveDeck(null); setPendingJob(null); setWorking(false); }} type="button">
+                  Close
                 </button>
               </header>
-              <DeckSlides deck={activeDeck} />
+              <LiveQuiz deck={activeDeck} materialId={activeDeck.sourceMaterial?.id || selectedMaterialId} />
             </section>
           )}
 
