@@ -13,7 +13,6 @@ const educationRoutes = require('./modules/education/education.routes');
 const apexRoutes = require('./modules/apex/apex.routes');
 const notFound = require('./middlewares/notFound');
 const errorHandler = require('./middlewares/errorHandler');
-const { generalRateLimiter } = require('./middlewares/rateLimiter');
 const sameOrigin = require('./middlewares/sameOrigin');
 
 const app = express();
@@ -51,7 +50,6 @@ app.use((req, res, next) => {
 });
 
 app.use(sameOrigin);
-app.use(generalRateLimiter);
 
 app.get('/', (_req, res) => {
   res.status(200).json({

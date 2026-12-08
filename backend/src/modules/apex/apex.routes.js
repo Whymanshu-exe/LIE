@@ -2,10 +2,6 @@ const { Router } = require('express');
 const { z } = require('zod');
 const { authenticate, authorize } = require('../../middlewares/authenticate');
 const validate = require('../../middlewares/validate');
-const {
-  learningDeckRateLimiter,
-  materialUploadRateLimiter
-} = require('../../middlewares/rateLimiter');
 const { uploadMaterialFile } = require('./material-upload.middleware');
 const controller = require('./apex.controller');
 const deckController = require('./learning-deck.controller');
@@ -25,7 +21,6 @@ router.get('/student/mastery', authorize('STUDENT'), controller.getStudentMaster
 router.get('/student/knowledge-graph', authorize('STUDENT'), controller.getStudentKnowledgeGraph);
 router.post(
   '/materials',
-  materialUploadRateLimiter,
   uploadMaterialFile,
   validate(z.object({
     body: z.object({
@@ -54,7 +49,6 @@ router.delete(
 router.post(
   '/student/decks/generate',
   authorize('STUDENT'),
-  learningDeckRateLimiter,
   validate(z.object({
     body: z.object({ materialId: z.string().uuid() }),
     params: emptyParams,
@@ -101,7 +95,6 @@ router.get(
 router.post(
   '/student/decks/explain',
   authorize('STUDENT'),
-  learningDeckRateLimiter,
   validate(z.object({
     body: z.object({
       materialId: z.string().uuid(),
