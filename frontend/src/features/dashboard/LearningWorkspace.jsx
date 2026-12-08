@@ -874,12 +874,29 @@ function QuizComposer({ classrooms, subjects, onCreated }) {
 }
 
 function TeacherWorkspace({ data, reload }) {
+  const [selectedClassroomId, setSelectedClassroomId] = useState('');
+
+  useEffect(() => {
+    if (!data.classrooms.some((classroom) => classroom.id === selectedClassroomId)) {
+      setSelectedClassroomId(data.classrooms[0]?.id || '');
+    }
+  }, [data.classrooms, selectedClassroomId]);
+
   return (
     <>
       <ClassroomManager classrooms={data.classrooms} onCreated={reload} />
       <ClassroomMaterials classrooms={data.classrooms} materials={data.materials} onCreated={reload} />
       <TeacherLearningMaterialUpload classrooms={data.classrooms} />
-      <TeacherPerformance classrooms={data.classrooms} />
+      <TeacherPerformance
+        classroomId={selectedClassroomId}
+        classrooms={data.classrooms}
+        onClassroomChange={setSelectedClassroomId}
+      />
+      <TeacherClassReport
+        classroomId={selectedClassroomId}
+        classrooms={data.classrooms}
+        onClassroomChange={setSelectedClassroomId}
+      />
       <SubjectManager subjects={data.subjects} onCreated={reload} />
       <QuizComposer classrooms={data.classrooms} onCreated={reload} subjects={data.subjects} />
       <section className="workspace-panel" aria-labelledby="teacher-quizzes-title">
@@ -926,7 +943,12 @@ function useClassroomAnalytics(classroomId, endpoint, fallback) {
     setLoading(true);
     api.get(`/v1/classrooms/${classroomId}/${endpoint}`)
       .then(({ data: response }) => {
-        if (active) setResult(response.data[endpoint === 'leaderboard' ? 'leaderboard' : 'performance']);
+        if (!active) return;
+        if (endpoint === 'report') {
+          setResult(response.data);
+        } else {
+          setResult(response.data[endpoint === 'leaderboard' ? 'leaderboard' : 'performance']);
+        }
       })
       .catch((requestError) => {
         if (active) setError(getError(requestError, fallback));
@@ -1002,19 +1024,12 @@ function ClassroomLeaderboard({ classrooms }) {
   );
 }
 
-function TeacherPerformance({ classrooms }) {
-  const [classroomId, setClassroomId] = useState('');
+function TeacherPerformance({ classrooms, classroomId, onClassroomChange }) {
   const { error, loading, result } = useClassroomAnalytics(
     classroomId,
     'performance',
     'Could not load classroom performance.'
   );
-
-  useEffect(() => {
-    if (!classrooms.some((classroom) => classroom.id === classroomId)) {
-      setClassroomId(classrooms[0]?.id || '');
-    }
-  }, [classrooms, classroomId]);
 
   return (
     <section className="workspace-panel" aria-labelledby="teacher-performance-title">
@@ -1027,7 +1042,7 @@ function TeacherPerformance({ classrooms }) {
           classroomId={classroomId}
           classrooms={classrooms}
           label="Classroom"
-          onChange={setClassroomId}
+          onChange={onClassroomChange}
         />
       </div>
       {error && <p className="workspace-error" role="alert">{error}</p>}
@@ -1095,6 +1110,227 @@ function TeacherPerformance({ classrooms }) {
         <p className="workspace-empty">Create a classroom to view student performance.</p>
       ) : !error && !loading ? (
         <p className="workspace-empty">Choose a classroom to view student performance.</p>
+      ) : null}
+    </section>
+  );
+}
+
+function TeacherClassReport({ classrooms, classroomId, onClassroomChange }) {
+  const { error, loading, result } = useClassroomAnalytics(
+    classroomId,
+    'report',
+    'Could not load class report.'
+  );
+
+  const overview = result?.overview;
+  const scoreDistribution = result?.scoreDistribution || [];
+  const findings = result?.findings || [];
+  const topics = result?.topics || [];
+  const mostMissedQuestions = result?.mostMissedQuestions || [];
+  const students = result?.students || [];
+  const atRiskStudents = students.filter((student) => student.atRisk);
+  const hasAttempts = (overview?.participated || 0) > 0;
+  const maxBucketCount = Math.max(...scoreDistribution.map((bucket) => bucket.count), 0);
+
+  return (
+    <section className="workspace-panel class-report" id="teacher-class-report" aria-labelledby="teacher-report-title">
+      <div className="workspace-panel__heading">
+        <div>
+          <p className="workspace-eyebrow">DIAGNOSTIC SUMMARY</p>
+          <h2 id="teacher-report-title">Class report</h2>
+        </div>
+        <ClassroomSelector
+          classroomId={classroomId}
+          classrooms={classrooms}
+          label="Classroom"
+          onChange={onClassroomChange}
+        />
+      </div>
+      {error && <p className="workspace-error" role="alert">{error}</p>}
+      {loading ? (
+        <p role="status">Loading class report…</p>
+      ) : result ? (
+        <>
+          {result.summaryText && <p className="report-summary">{result.summaryText}</p>}
+
+          <div className="report-overview" aria-label="Class report overview">
+            <article>
+              <span>STUDENTS ATTEMPTED</span>
+              <strong>{overview?.participated ?? 0} of {overview?.students ?? 0}</strong>
+            </article>
+            <article>
+              <span>PARTICIPATION RATE</span>
+              <strong>{overview?.participationRate ?? 0}%</strong>
+            </article>
+            <article>
+              <span>CLASS AVERAGE</span>
+              <strong>{overview?.classAverage === null || overview?.classAverage === undefined ? '—' : `${overview.classAverage}%`}</strong>
+            </article>
+          </div>
+
+          <div className="report-section">
+            <h3 className="workspace-subheading">Key findings</h3>
+            {findings.length ? (
+              <ul className="report-findings">
+                {findings.map((finding, index) => {
+                  const severity = ['HIGH', 'MEDIUM', 'INFO'].includes(finding.severity) ? finding.severity : 'INFO';
+                  return (
+                    <li className="report-finding" key={`${severity}-${finding.title}-${index}`}>
+                      <div className="report-finding__header">
+                        <span className={`report-badge report-badge--${severity.toLowerCase()}`}>{severity}</span>
+                        <h4>{finding.title}</h4>
+                      </div>
+                      <p className="report-finding__detail">{finding.detail}</p>
+                      <p className="report-finding__action"><strong>Suggested action:</strong> {finding.action}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="workspace-empty">No findings yet — check back after students attempt quizzes.</p>
+            )}
+          </div>
+
+          <div className="report-charts-grid">
+            <div className="report-section">
+              <h3 className="workspace-subheading">Topic accuracy</h3>
+              {topics.length ? (
+                <ul className="report-topics">
+                  {topics.map((topic) => {
+                    const level = ['WEAK', 'DEVELOPING', 'STRONG'].includes(topic.level)
+                      ? topic.level.toLowerCase()
+                      : 'developing';
+                    const width = Math.max(0, Math.min(100, topic.accuracy));
+                    return (
+                      <li className="report-topic" key={topic.topicId || topic.topic}>
+                        <div className="report-topic__row">
+                          <span className="report-topic__name">{topic.topic}</span>
+                          <span className="report-topic__meta">
+                            {topic.confidentWrongRate >= 25 && (
+                              <span className="report-topic__misconception">
+                                {topic.confidentWrongRate}% confident wrong
+                              </span>
+                            )}
+                            <strong>{topic.accuracy}%</strong>
+                          </span>
+                        </div>
+                        <div
+                          aria-label={`${topic.topic} accuracy ${topic.accuracy}% (${topic.level})`}
+                          aria-valuemax={100}
+                          aria-valuemin={0}
+                          aria-valuenow={topic.accuracy}
+                          className="report-topic__track"
+                          role="progressbar"
+                        >
+                          <span
+                            className={`report-topic__bar report-topic__bar--${level}`}
+                            style={{ width: `${width}%` }}
+                          />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="workspace-empty">{hasAttempts ? 'No topic accuracy data yet.' : 'No quiz attempts yet.'}</p>
+              )}
+            </div>
+
+            <div className="report-section">
+              <h3 className="workspace-subheading">Score distribution</h3>
+              {hasAttempts && maxBucketCount > 0 ? (
+                <div className="report-histogram" role="img" aria-label="Score distribution across 5 score ranges">
+                  {scoreDistribution.map((bucket) => {
+                    const heightPct = bucket.count > 0
+                      ? Math.max(10, Math.round((bucket.count / maxBucketCount) * 100))
+                      : 0;
+                    return (
+                      <div className="report-histogram__col" key={bucket.range}>
+                        <span className="report-histogram__count">{bucket.count}</span>
+                        <div className="report-histogram__track">
+                          <span
+                            className={`report-histogram__bar${bucket.count === 0 ? ' report-histogram__bar--empty' : ''}`}
+                            style={{ height: `${heightPct}%` }}
+                          />
+                        </div>
+                        <span className="report-histogram__range">{bucket.range}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="workspace-empty">No quiz attempts yet.</p>
+              )}
+            </div>
+          </div>
+
+          <div className="report-section">
+            <h3 className="workspace-subheading">At-risk students</h3>
+            {!students.length ? (
+              <p className="workspace-empty">No students are enrolled in this classroom yet.</p>
+            ) : atRiskStudents.length ? (
+              <div className="analytics-table-wrap">
+                <table className="analytics-table report-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Student</th>
+                      <th scope="col">Average score</th>
+                      <th scope="col">Reasons</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {atRiskStudents.map((student) => (
+                      <tr key={student.id || student.name}>
+                        <th scope="row">{student.name}</th>
+                        <td>{student.avgScore === null || student.avgScore === undefined ? '—' : `${student.avgScore}%`}</td>
+                        <td className="report-table__wrap">{student.reasons.join(' · ')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="workspace-empty">No students are flagged as at risk.</p>
+            )}
+          </div>
+
+          <div className="report-section">
+            <h3 className="workspace-subheading">Most-missed questions</h3>
+            {mostMissedQuestions.length ? (
+              <div className="analytics-table-wrap">
+                <table className="analytics-table report-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Question</th>
+                      <th scope="col">% wrong</th>
+                      <th scope="col">Most common wrong answer</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {mostMissedQuestions.map((question) => (
+                      <tr key={question.questionId || question.prompt}>
+                        <th className="report-table__wrap" scope="row">
+                          <div>{question.prompt}</div>
+                          {question.quiz && <small className="report-table__sub">{question.quiz}</small>}
+                        </th>
+                        <td>{question.wrongRate}%</td>
+                        <td className="report-table__wrap">{question.commonWrongAnswer || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="workspace-empty">
+                {hasAttempts ? 'No questions have a 50% or higher miss rate yet.' : 'No quiz attempts yet.'}
+              </p>
+            )}
+          </div>
+        </>
+      ) : classrooms.length === 0 ? (
+        <p className="workspace-empty">Create a classroom to view its class report.</p>
+      ) : !error && !loading ? (
+        <p className="workspace-empty">Choose a classroom to view its class report.</p>
       ) : null}
     </section>
   );
