@@ -2,6 +2,7 @@ const { createApexWorker, enqueuePendingWork } = require('./workers/apex.worker'
 const prisma = require('./config/prisma');
 const { closeApexCache } = require('./modules/apex/apex.cache');
 const { closeApexQueue } = require('./modules/apex/apex.queue');
+const { closeApexEvents } = require('./modules/apex/apex.events');
 
 async function start() {
   const { connection, worker } = createApexWorker();
@@ -15,6 +16,7 @@ async function start() {
     console.log(JSON.stringify({ event: 'apex.worker_stopping', signal }));
     await worker.close();
     await closeApexQueue();
+    await closeApexEvents();
     await closeApexCache();
     await connection.quit();
     await prisma.$disconnect();

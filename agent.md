@@ -12,8 +12,8 @@ Prioritize a working, demonstrable MVP over complexity. Keep confidence-aware as
 - **Backend:** Node.js 20+, Express 5, CommonJS, REST APIs, Zod request validation, cookie-backed signed JWT sessions.
 - **Database:** PostgreSQL accessed through Prisma 7 and `@prisma/adapter-pg`; schema and versioned migrations live in `backend/prisma/`.
 - **Authentication:** Google ID-token verification on the backend, followed by database-backed sessions and role checks. Do not assume password login is implemented.
-- **AI:** `@google/genai` powers APEX document embeddings and dynamic learning-deck generation. Keep `GEMINI_API_KEY` server-side.
-- **Background work:** APEX uses BullMQ with Redis and PostgreSQL/pgvector for document ingestion, embeddings, retrieval, and deck generation. Run the API and `npm run worker` as separate processes.
+- **AI:** The xAI REST API powers APEX dynamic learning-deck generation. Keep `GROK_API_KEY` server-side; document chunking and retrieval are deterministic and use no external embedding API.
+- **Background work:** APEX uses BullMQ with Redis and PostgreSQL for document ingestion, passage retrieval, and deck generation. Run the API and `npm run worker` as separate processes.
 - **Deployment:** `infra/docker-compose.yml` provides a local Redis service. Provision PostgreSQL with pgvector and Redis in the chosen deployment environment.
 
 Use the existing stack and patterns where present. Avoid unnecessary dependencies, microservices, Kubernetes, and hardcoded secrets.
@@ -36,7 +36,7 @@ Use the existing stack and patterns where present. Avoid unnecessary dependencie
 - Track topic mastery and historical performance over time. Do not claim scientifically precise forgetting curves from sparse data.
 - Recommend revision topics, relevant prerequisites, practice, and learning resources based on performance and topic dependencies.
 - Student and teacher dashboards should provide role-appropriate learning analytics, including mastery, quiz history, confidence versus accuracy, misconceptions, retention, class/topic trends, and students needing attention.
-- The AI Learning Detective should receive relevant student analytics as context, provide learning-focused responses, and keep Gemini credentials on the server. AI question generation is a secondary enhancement.
+- The AI Learning Detective should receive relevant student analytics as context, provide learning-focused responses, and keep provider credentials on the server. AI question generation is a secondary enhancement.
 
 ## Architecture and conventions
 
@@ -85,7 +85,7 @@ Use `/api` REST endpoints and consistent JSON responses. Validate all request da
 
 1. **P0:** Authentication and roles; subjects/topics; quiz creation and attempts; confidence collection; answer history; basic student and teacher dashboards.
 2. **P1:** Topic mastery; confidence/accuracy analytics; misconception detection; retention indicators; personalized recommendations.
-3. **P2:** Gemini-powered assistant and question generation; dependency visualization; downloadable reports.
+3. **P2:** AI-powered assistant and question generation; dependency visualization; downloadable reports.
 
 Do not sacrifice the essential assessment flow for advanced AI features. Use clearly labeled demo data if live data is not available.
 
@@ -103,6 +103,6 @@ Do not store secrets in source control. Use environment variables and provide sa
 
 ## Current repository state
 
-The repository has working frontend and backend applications. The backend includes Google authentication, student profiles, teacher access requests, classrooms and classroom materials, teacher-owned subjects/topics, MCQ quizzes and attempts, classroom leaderboard/performance APIs, and APEX topic graph/mastery APIs. APEX dynamic learning decks support classroom-scoped teacher uploads, private student uploads, validated Gemini generation, and saved deck retrieval. Tests run with Node's built-in test runner (`npm test` from `backend/`); `npm run lint` syntax-checks backend source.
+The repository has working frontend and backend applications. The backend includes Google authentication, student profiles, teacher access requests, classrooms and classroom materials, teacher-owned subjects/topics, MCQ quizzes and attempts, classroom leaderboard/performance APIs, and APEX topic graph/mastery APIs. APEX dynamic learning decks support classroom-scoped teacher uploads, private student uploads, validated Grok generation, and saved deck retrieval. Tests run with Node's built-in test runner (`npm test` from `backend/`); `npm run lint` syntax-checks backend source.
 
-APEX is being implemented phase by phase. Topic mastery is deterministic and precomputed incrementally with each quiz submission; mastery dashboards read per-student/topic summaries, while per-attempt evidence remains available for history. Uploaded material is indexed asynchronously into pgvector chunks. Students can request decks immediately after upload; while indexing continues, the worker extracts and ranks bounded source passages locally, then generates the deck in the background. Redis stores queues and user-scoped generated deck caches; AI usage telemetry is persisted in PostgreSQL. Adaptive paths, risk detection, general-purpose tutoring, and object storage are not implemented. The APEX migrations must be applied to a PostgreSQL database with pgvector, and Redis plus the separate worker process must be configured before using material indexing or deck generation. Keep this section current when more capabilities are completed.
+APEX is being implemented phase by phase. Topic mastery is deterministic and precomputed incrementally with each quiz submission; mastery dashboards read per-student/topic summaries, while per-attempt evidence remains available for history. Uploaded material is indexed asynchronously into text chunks and locally ranked for retrieval. Students can request decks immediately after upload; the worker extracts and ranks bounded source passages, then generates the deck with Grok in the background. Redis stores queues and user-scoped generated deck caches; AI usage telemetry is persisted in PostgreSQL. Adaptive paths, risk detection, general-purpose tutoring, and object storage are not implemented. The APEX migrations must be applied to a PostgreSQL database with pgvector, and Redis plus the separate worker process must be configured before using material indexing or deck generation. Keep this section current when more capabilities are completed.

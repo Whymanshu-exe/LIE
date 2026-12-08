@@ -24,11 +24,11 @@ with `http://localhost:5173` as an authorized JavaScript origin. This sign-in
 flow verifies Google ID tokens on the backend and does not require a Google
 client secret.
 
-Set `GEMINI_API_KEY` in the backend environment to enable APEX document
-embeddings and learning-deck generation. `GEMINI_MODEL` defaults to
-`gemini-3.5-flash-lite`; `GEMINI_EMBEDDING_MODEL` defaults to
-`gemini-embedding-001`. Set `REDIS_URL` for background jobs, distributed APEX
-rate limits, and private deck caching.
+Set `GROK_API_KEY` in the backend environment to enable APEX learning-deck
+generation. `GROK_MODEL` defaults to `grok-4.7`, and `GROK_TIMEOUT_MS` defaults
+to 45000. Document ingestion and passage retrieval are deterministic and do not
+make embedding API calls. Set `REDIS_URL` for background jobs, distributed
+APEX rate limits, and private deck caching.
 
 Run the API and worker in separate terminals/processes:
 
@@ -37,13 +37,13 @@ npm run dev
 npm run worker:dev
 ```
 
-Uploads are extracted, chunked, and embedded by the worker. Students can request
-a deck as soon as upload finishes: the worker retrieves a small set of relevant
-pgvector chunks when indexing is ready, or extracts and ranks source chunks
-locally while indexing continues. The request returns a job ID immediately;
-Gemini generation stays in the worker. Redis caches are scoped by student ID;
-PostgreSQL remains the source of truth. Gemini calls have a configured timeout
-and bounded queue retries. API dashboards do not call Gemini.
+Uploads are extracted and chunked by the worker. Students can request a deck as
+soon as upload finishes: the worker retrieves a small set of relevant locally
+ranked chunks when indexing is ready, or extracts and ranks source chunks while
+indexing continues. The request returns a job ID immediately; Grok generation
+stays in the worker. Redis caches are scoped by student ID;
+PostgreSQL remains the source of truth. Grok calls have a configured timeout and
+bounded queue retries. API dashboards do not call Grok.
 
 `ADMIN_EMAILS` is a comma-separated allowlist of verified Google account emails
 that can approve teacher access requests. The configured LIE administrator
