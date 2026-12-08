@@ -10,6 +10,7 @@ const classroomRoutes = require('./modules/classrooms/classroom.routes');
 const userRoutes = require('./modules/users/user.routes');
 const teacherAccessRoutes = require('./modules/teacher-access/teacher-access.routes');
 const educationRoutes = require('./modules/education/education.routes');
+const apexRoutes = require('./modules/apex/apex.routes');
 const notFound = require('./middlewares/notFound');
 const errorHandler = require('./middlewares/errorHandler');
 const { generalRateLimiter } = require('./middlewares/rateLimiter');
@@ -69,6 +70,7 @@ app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/classrooms', classroomRoutes);
 app.use('/api/v1/teacher-access', teacherAccessRoutes);
 app.use('/api/v1/education', educationRoutes);
+app.use('/api/v1/apex', apexRoutes);
 
 // Backward-compatible routes for the existing frontend during migration.
 app.use('/api/health', healthRoutes);

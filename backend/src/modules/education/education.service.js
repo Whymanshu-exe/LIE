@@ -1,3 +1,4 @@
+const { Prisma } = require('@prisma/client');
 const prisma = require('../../config/prisma');
 const httpError = require('../../utils/httpError');
 
@@ -55,9 +56,13 @@ function createEducationService(database = prisma) {
       }
     }
 
-    const [topic, classroom] = await Promise.all([
-      database.topic.findFirst({
-        where: { id: data.topicId, subject: { ownerId: teacherId } },
+    const topicIds = [...new Set([
+      data.topicId,
+      ...data.questions.flatMap((question) => question.topicIds || [])
+    ])];
+    const [topics, classroom] = await Promise.all([
+      database.topic.findMany({
+        where: { id: { in: topicIds }, subject: { ownerId: teacherId } },
         select: { id: true }
       }),
       database.classroom.findFirst({
@@ -65,7 +70,9 @@ function createEducationService(database = prisma) {
         select: { id: true }
       })
     ]);
-    if (!topic) throw httpError(404, 'TOPIC_NOT_FOUND', 'Topic not found in your subjects.');
+    if (topics.length !== topicIds.length) {
+      throw httpError(404, 'TOPIC_NOT_FOUND', 'A quiz topic was not found in your subjects.');
+    }
     if (!classroom) throw httpError(404, 'CLASSROOM_NOT_FOUND', 'Classroom not found.');
 
     return database.quiz.create({
@@ -81,7 +88,11 @@ function createEducationService(database = prisma) {
             prompt: question.prompt.trim(),
             options: question.options.map((option) => option.trim()),
             correctOption: question.correctOption,
-            explanation: question.explanation?.trim() || null
+            explanation: question.explanation?.trim() || null,
+            topicMappings: {
+              create: [...new Set([data.topicId, ...(question.topicIds || [])])]
+                .map((topicId) => ({ topicId }))
+            }
           }))
         }
       },
@@ -141,7 +152,12 @@ function createEducationService(database = prisma) {
         isPublished: true,
         classroom: { members: { some: { studentId: userId } } }
       },
-      include: { questions: { orderBy: { orderIndex: 'asc' } } }
+      include: {
+        questions: {
+          orderBy: { orderIndex: 'asc' },
+          include: { topicMappings: { select: { topicId: true } } }
+        }
+      }
     });
     if (!quiz) throw httpError(404, 'QUIZ_NOT_FOUND', 'Quiz not found.');
     if (answers.length !== quiz.questions.length) {
@@ -164,29 +180,100 @@ function createEducationService(database = prisma) {
       0
     );
     const scorePercent = Math.round((correctCount / quiz.questions.length) * 100);
-    const attempt = await database.quizAttempt.create({
-      data: {
-        quizId,
-        userId,
-        scorePercent,
-        answers: {
-          create: quiz.questions.map((question) => {
-            const answer = answerByQuestion.get(question.id);
-            return {
-              questionId: question.id,
-              selectedOption: answer.selectedOption,
-              confidence: answer.confidence,
-              isCorrect: answer.selectedOption === question.correctOption
-            };
-          })
-        }
-      },
-      include: {
-        answers: {
-          include: { question: true },
-          orderBy: { question: { orderIndex: 'asc' } }
-        }
+    const topicEvidence = new Map();
+    for (const question of quiz.questions) {
+      const answer = answerByQuestion.get(question.id);
+      const topicIds = question.topicMappings?.length
+        ? question.topicMappings.map(({ topicId }) => topicId)
+        : [quiz.topicId].filter(Boolean);
+      for (const topicId of topicIds) {
+        const evidence = topicEvidence.get(topicId) || { responseCount: 0, correctCount: 0 };
+        evidence.responseCount += 1;
+        evidence.correctCount += Number(answer.selectedOption === question.correctOption);
+        topicEvidence.set(topicId, evidence);
       }
+    }
+
+    const attempt = await database.$transaction(async (transaction) => {
+      const savedAttempt = await transaction.quizAttempt.create({
+        data: {
+          quizId,
+          userId,
+          scorePercent,
+          answers: {
+            create: quiz.questions.map((question) => {
+              const answer = answerByQuestion.get(question.id);
+              return {
+                questionId: question.id,
+                selectedOption: answer.selectedOption,
+                confidence: answer.confidence,
+                isCorrect: answer.selectedOption === question.correctOption
+              };
+            })
+          }
+        },
+        include: {
+          answers: {
+            include: { question: true },
+            orderBy: { question: { orderIndex: 'asc' } }
+          }
+        }
+      });
+
+      const evidenceRows = [...topicEvidence.entries()].map(([topicId, evidence]) => ({
+        attemptId: savedAttempt.id,
+        studentId: userId,
+        topicId,
+        submittedAt: savedAttempt.submittedAt,
+        responseCount: evidence.responseCount,
+        correctCount: evidence.correctCount
+      }));
+      if (evidenceRows.length) {
+        await transaction.studentTopicAttempt.createMany({ data: evidenceRows });
+        const summaryRows = evidenceRows.map((row) => {
+          const attemptScore = row.correctCount / row.responseCount * 100;
+          return Prisma.sql`(
+            ${row.studentId}::uuid, ${row.topicId}::uuid, 1,
+            ${row.responseCount}, ${row.correctCount},
+            ${JSON.stringify([{
+              score: attemptScore,
+              submittedAt: row.submittedAt.toISOString(),
+              attemptId: row.attemptId
+            }])}::jsonb, CURRENT_TIMESTAMP
+          )`;
+        });
+        await transaction.$executeRaw(Prisma.sql`
+          INSERT INTO "student_topic_mastery_summaries" (
+            "student_id", "topic_id", "attempt_count", "response_count",
+            "correct_count", "recent_scores", "updated_at"
+          )
+          VALUES ${Prisma.join(summaryRows)}
+          ON CONFLICT ("student_id", "topic_id") DO UPDATE SET
+            "attempt_count" = "student_topic_mastery_summaries"."attempt_count" + 1,
+            "response_count" = "student_topic_mastery_summaries"."response_count" + EXCLUDED."response_count",
+            "correct_count" = "student_topic_mastery_summaries"."correct_count" + EXCLUDED."correct_count",
+            "recent_scores" = (
+              SELECT COALESCE(
+                jsonb_agg("recent"."entry" ORDER BY "recent"."submitted_at", "recent"."attempt_id"),
+                '[]'::jsonb
+              )
+              FROM (
+                SELECT
+                  "entry",
+                  ("entry"->>'submittedAt')::timestamptz AS "submitted_at",
+                  ("entry"->>'attemptId')::uuid AS "attempt_id"
+                FROM jsonb_array_elements(
+                  "student_topic_mastery_summaries"."recent_scores" || EXCLUDED."recent_scores"
+                ) AS scores("entry")
+                ORDER BY "submitted_at" DESC, "attempt_id" DESC
+                LIMIT 4
+              ) AS recent
+            ),
+            "updated_at" = CURRENT_TIMESTAMP
+        `);
+      }
+
+      return savedAttempt;
     });
 
     return {

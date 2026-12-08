@@ -1,6 +1,9 @@
 const app = require('./app');
 const config = require('./config/env');
 const prisma = require('./config/prisma');
+const { closeRateLimitRedis } = require('./middlewares/rateLimiter');
+const { closeApexCache } = require('./modules/apex/apex.cache');
+const { closeApexQueue } = require('./modules/apex/apex.queue');
 
 const server = app.listen(config.port, () => {
   console.log(`LIE API listening on port ${config.port}`);
@@ -10,6 +13,9 @@ async function shutdown(signal) {
   console.log(JSON.stringify({ event: 'server.shutdown', signal }));
   server.close(async () => {
     try {
+      await closeApexQueue();
+      await closeApexCache();
+      await closeRateLimitRedis();
       await prisma.$disconnect();
       process.exit(0);
     } catch (error) {

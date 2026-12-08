@@ -9,20 +9,22 @@ Prioritize a working, demonstrable MVP over complexity. Keep confidence-aware as
 ## Technology
 
 - **Frontend:** React, Vite, JavaScript, Tailwind CSS, React Router, Axios, Recharts, Lucide React.
-- **Backend:** Node.js, Express, JavaScript, REST APIs, JWT authentication, bcrypt password hashing.
-- **Database:** PostgreSQL, relational schema, parameterized SQL, version-controlled migrations.
-- **AI:** Google Gemini API, accessed only from the backend using environment-managed credentials.
-- **Deployment:** Docker, Docker Compose, AWS EC2, Nginx.
+- **Backend:** Node.js 20+, Express 5, CommonJS, REST APIs, Zod request validation, cookie-backed signed JWT sessions.
+- **Database:** PostgreSQL accessed through Prisma 7 and `@prisma/adapter-pg`; schema and versioned migrations live in `backend/prisma/`.
+- **Authentication:** Google ID-token verification on the backend, followed by database-backed sessions and role checks. Do not assume password login is implemented.
+- **AI:** `@google/genai` powers APEX document embeddings and dynamic learning-deck generation. Keep `GEMINI_API_KEY` server-side.
+- **Background work:** APEX uses BullMQ with Redis and PostgreSQL/pgvector for document ingestion, embeddings, retrieval, and deck generation. Run the API and `npm run worker` as separate processes.
+- **Deployment:** `infra/docker-compose.yml` provides a local Redis service. Provision PostgreSQL with pgvector and Redis in the chosen deployment environment.
 
 Use the existing stack and patterns where present. Avoid unnecessary dependencies, microservices, Kubernetes, and hardcoded secrets.
 
-## Product requirements
+## Product goals
 
 ### Authentication and roles
 
-- Support student and teacher registration/login, password hashing, JWTs, and role-based authorization.
+- Preserve the current Google sign-in and database-backed session flow.
 - Protect frontend routes and backend APIs.
-- Never trust a role or student ID supplied by an unauthenticated client; derive identity from the authenticated user.
+- Never trust a role or student ID supplied by a client; derive identity from the authenticated session.
 
 ### Assessment and learning intelligence
 
@@ -38,7 +40,7 @@ Use the existing stack and patterns where present. Avoid unnecessary dependencie
 
 ## Architecture and conventions
 
-Use a modular monolith. Keep HTTP handling, business logic, and persistence separate; validate incoming data, use parameterized SQL, and handle errors centrally.
+Use a modular monolith. Keep HTTP handling, business logic, and persistence separate; validate incoming data with Zod, use Prisma for database access, and handle errors centrally.
 
 Recommended backend layout:
 
@@ -46,18 +48,19 @@ Recommended backend layout:
 backend/
   src/
     config/
-    database/
-    middleware/
+    middlewares/
     modules/
-      auth/ users/ subjects/ topics/ quizzes/ attempts/
-      analytics/ misconceptions/ retention/ recommendations/ ai/ reports/
+      auth/ classrooms/ education/ health/ teacher-access/ users/
+      apex/
     utils/
     app.js
     server.js
-  migrations/
+  prisma/
+    schema.prisma
+    migrations/
 ```
 
-Each business module should separate routes, controller, service, and repository where appropriate. Avoid putting SQL or complex business rules in controllers.
+Existing modules separate routes, controllers, and services; follow that pattern. Keep deterministic intelligence calculations in independently testable engine functions and keep provider calls out of controllers and ordinary dashboard requests.
 
 Recommended frontend layout:
 
@@ -100,4 +103,6 @@ Do not store secrets in source control. Use environment variables and provide sa
 
 ## Current repository state
 
-The repository has top-level `backend/`, `frontend/`, `docs/`, and `infra/` directories. Frontend and backend dependency manifests and lockfiles are present, but application source files and runnable app scripts are not yet in place; the existing `test` scripts are placeholders. Treat these directories as an early scaffold, not as evidence that the suggested architecture or features are implemented. Update this note as the repository evolves.
+The repository has working frontend and backend applications. The backend includes Google authentication, student profiles, teacher access requests, classrooms and classroom materials, teacher-owned subjects/topics, MCQ quizzes and attempts, classroom leaderboard/performance APIs, and APEX topic graph/mastery APIs. APEX dynamic learning decks support classroom-scoped teacher uploads, private student uploads, validated Gemini generation, and saved deck retrieval. Tests run with Node's built-in test runner (`npm test` from `backend/`); `npm run lint` syntax-checks backend source.
+
+APEX is being implemented phase by phase. Topic mastery is deterministic and precomputed incrementally with each quiz submission; mastery dashboards read per-student/topic summaries, while per-attempt evidence remains available for history. Uploaded material is indexed asynchronously into pgvector chunks. Students can request decks immediately after upload; while indexing continues, the worker extracts and ranks bounded source passages locally, then generates the deck in the background. Redis stores queues and user-scoped generated deck caches; AI usage telemetry is persisted in PostgreSQL. Adaptive paths, risk detection, general-purpose tutoring, and object storage are not implemented. The APEX migrations must be applied to a PostgreSQL database with pgvector, and Redis plus the separate worker process must be configured before using material indexing or deck generation. Keep this section current when more capabilities are completed.
