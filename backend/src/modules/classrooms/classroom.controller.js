@@ -137,6 +137,18 @@ async function getClassroomPerformance(req, res) {
   });
 }
 
+async function getClassroomReport(req, res) {
+  const report = await classroomService.getClassroomReport(
+    req.validated.params.classroomId,
+    req.user.id
+  );
+  return res.status(200).json({
+    success: true,
+    message: 'Classroom report retrieved.',
+    data: report
+  });
+}
+
 module.exports = {
   createClassroom,
   createClassroomMaterial,
@@ -145,6 +157,7 @@ module.exports = {
   getClassroom,
   getClassroomLeaderboard,
   getClassroomPerformance,
+  getClassroomReport,
   listClassroomMaterials,
   listClassrooms,
   listStudents,

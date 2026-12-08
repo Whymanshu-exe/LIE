@@ -48,6 +48,12 @@ router.get(
   validate(z.object({ body: emptyBody, params: classroomParams, query: z.object({}) })),
   controller.getClassroomPerformance
 );
+router.get(
+  '/:classroomId/report',
+  authorize('TEACHER'),
+  validate(z.object({ body: emptyBody, params: classroomParams, query: z.object({}) })),
+  controller.getClassroomReport
+);
 router.patch(
   '/:classroomId',
   authorize('TEACHER'),
