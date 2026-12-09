@@ -2,7 +2,6 @@ function isStudentProfileComplete(user) {
   return Boolean(
     user.displayName &&
     user.profileAvatar &&
-    user.grade &&
     user.interestedSubjects?.length
   );
 }

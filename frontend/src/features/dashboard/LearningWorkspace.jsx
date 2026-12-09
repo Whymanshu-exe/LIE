@@ -2,13 +2,54 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import api from '../../lib/api';
-import { UserRound } from 'lucide-react';
+import {
+  ArrowRight,
+  Award,
+  BarChart3,
+  BookOpen,
+  Brain,
+  CheckCircle2,
+  ClipboardCheck,
+  Compass,
+  Flame,
+  FolderOpen,
+  GraduationCap,
+  History,
+  LayoutDashboard,
+  Leaf,
+  Lightbulb,
+  LogOut,
+  Plus,
+  School,
+  Shield,
+  Sparkles,
+  Target,
+  Trophy,
+  UserRound,
+  Users
+} from 'lucide-react';
 import LearningDeckWorkspace, { TeacherLearningMaterialUpload } from './LearningDeckWorkspace';
+import StudentAnalytics from './StudentAnalytics';
 import './LearningWorkspace.css';
 import BadgeDisplay from '../Badges/badge_display';
 
 const profileSubjects = ['Mathematics', 'Science', 'Computer Science', 'English'];
 const profileAvatars = Array.from({ length: 8 }, (_, index) => `avatar-${index + 1}`);
+const avatarIcons = {
+  'avatar-1': Compass,
+  'avatar-2': Flame,
+  'avatar-3': Sparkles,
+  'avatar-4': Leaf,
+  'avatar-5': Brain,
+  'avatar-6': BookOpen,
+  'avatar-7': Lightbulb,
+  'avatar-8': GraduationCap
+};
+
+function AvatarIcon({ avatar, size = 28 }) {
+  const Icon = avatarIcons[avatar] || Sparkles;
+  return <Icon aria-hidden="true" size={size} strokeWidth={2.2} />;
+}
 
 function getError(error, fallback) {
   return error.response?.data?.message || fallback;
@@ -19,18 +60,27 @@ function PageHeader({ user, onSignOut, setupReady }) {
   return (
     <header className="learning-header">
       <Link className="learning-brand" to="/dashboard">
-        LIE <span>Learning Intelligence Engine</span>
+        <span className="learning-brand__mark">LIE</span>
+        <span className="learning-brand__text">
+          <strong>Learning Intelligence</strong>
+          <small>Engine</small>
+        </span>
       </Link>
       {isSettingUp && <span className="setup-header-note">YOUR NEXT CHAPTER STARTS HERE</span>}
       {!isSettingUp && (
         <div className="learning-header__account">
-          <span>{user.displayName || user.name}</span>
+          <span className={`role-pill role-pill--${user.role === 'TEACHER' ? 'teacher' : 'student'}`}>
+            {user.role === 'TEACHER' ? 'Teacher' : 'Student'}
+          </span>
+          <span className="account-chip">{user.displayName || user.name}</span>
           {user.isAdmin && (
             <Link className="workspace-button workspace-button--secondary" to="/admin/teacher-requests">
+              <Shield aria-hidden="true" size={14} />
               Admin requests
             </Link>
           )}
           <button className="workspace-button workspace-button--secondary" onClick={onSignOut} type="button">
+            <LogOut aria-hidden="true" size={14} />
             Log out
           </button>
         </div>
@@ -42,10 +92,15 @@ function PageHeader({ user, onSignOut, setupReady }) {
 function StudentProfileForm({ user, setup, onSaved, onCancel }) {
   const [displayName, setDisplayName] = useState(user.displayName || user.name);
   const [profileAvatar, setProfileAvatar] = useState(user.profileAvatar || 'avatar-3');
-  const [grade, setGrade] = useState(user.grade ? String(user.grade) : '');
   const [subjects, setSubjects] = useState(user.subjects || []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    setDisplayName(user.displayName || user.name);
+    setProfileAvatar(user.profileAvatar || 'avatar-3');
+    setSubjects(user.subjects || []);
+  }, [user.displayName, user.name, user.profileAvatar, user.subjects]);
 
   function toggleSubject(subject) {
     setSubjects((selected) => selected.includes(subject)
@@ -61,7 +116,6 @@ function StudentProfileForm({ user, setup, onSaved, onCancel }) {
       const { data } = await api.patch('/v1/users/me/profile', {
         displayName,
         profileAvatar,
-        grade: Number(grade),
         subjects
       });
       onSaved(data.data.user, setup);
@@ -96,7 +150,7 @@ function StudentProfileForm({ user, setup, onSaved, onCancel }) {
                   type="radio"
                   value={avatar}
                 />
-                <span aria-hidden="true"><UserRound size={28} strokeWidth={2.2} /></span>
+                <span aria-hidden="true"><AvatarIcon avatar={avatar} size={28} /></span>
                 <span className="visually-hidden">Avatar {index + 1}</span>
                 {profileAvatar === avatar && <b aria-hidden="true" className="profile-avatar__check">✓</b>}
               </label>
@@ -113,24 +167,6 @@ function StudentProfileForm({ user, setup, onSaved, onCancel }) {
             value={displayName}
           />
         </label>
-        <fieldset className="profile-fieldset">
-          <legend>Your grade</legend>
-          <div className="profile-options">
-            {[9, 10, 11, 12].map((option) => (
-              <label className="profile-choice" key={option}>
-                <input
-                  checked={grade === String(option)}
-                  name="grade"
-                  onChange={() => setGrade(String(option))}
-                  required={!grade}
-                  type="radio"
-                  value={option}
-                />
-                <span>{option}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
         <fieldset className="profile-fieldset">
           <legend>Subjects · What interests you?</legend>
           <div className="profile-options">
@@ -313,7 +349,7 @@ function StudentProfileOverview({ user, summary, attempts, loading, error, onEdi
       </div>
       <article className="student-profile-card">
         <span className={`student-profile-card__avatar profile-avatar--${user.profileAvatar?.replace('avatar-', '') || 3}`}>
-          <UserRound aria-hidden="true" size={52} />
+          <AvatarIcon avatar={user.profileAvatar} size={46} />
         </span>
         <div className="student-profile-card__details">
           <h2>{user.displayName}</h2>
@@ -354,27 +390,63 @@ function StudentProfileOverview({ user, summary, attempts, loading, error, onEdi
   );
 }
 
+function AnimatedMetricValue({ value, suffix = '' }) {
+  const numeric = typeof value === 'number' && Number.isFinite(value) ? value : null;
+  const [display, setDisplay] = useState(numeric ?? 0);
+
+  useEffect(() => {
+    if (numeric === null) return undefined;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setDisplay(numeric);
+      return undefined;
+    }
+
+    let frameId;
+    const duration = 480;
+    const start = performance.now();
+    const tick = (now) => {
+      const elapsed = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - elapsed, 3);
+      setDisplay(Math.round(numeric * eased));
+      if (elapsed < 1) {
+        frameId = window.requestAnimationFrame(tick);
+      }
+    };
+    frameId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frameId);
+  }, [numeric]);
+
+  if (numeric === null) return '—';
+  return `${display}${suffix}`;
+}
+
 function MetricCards({ metrics, role }) {
   const entries = role === 'TEACHER'
     ? [
-        ['Classrooms', metrics.classroomCount],
-        ['Student enrollments', metrics.studentCount],
-        ['Quizzes', metrics.quizCount],
-        ['Average score', metrics.averageScore === null ? '—' : `${metrics.averageScore}%`]
+        { label: 'Classrooms', value: metrics.classroomCount ?? 0, sub: 'Active groups', tone: 'yellow', Icon: School },
+        { label: 'Student enrollments', value: metrics.studentCount ?? 0, sub: 'Across classes', tone: 'blue', Icon: Users },
+        { label: 'Quizzes', value: metrics.quizCount ?? 0, sub: 'Published assessments', tone: 'green', Icon: ClipboardCheck },
+        { label: 'Average score', value: metrics.averageScore, suffix: '%', sub: 'Class-wide performance', tone: 'coral', Icon: Target }
       ]
     : [
-        ['Classrooms', metrics.classroomCount],
-        ['Available quizzes', metrics.availableQuizCount],
-        ['Completed attempts', metrics.attemptCount],
-        ['Average score', metrics.averageScore === null ? '—' : `${metrics.averageScore}%`]
+        { label: 'Classrooms', value: metrics.classroomCount ?? 0, sub: 'Enrolled groups', tone: 'yellow', Icon: School },
+        { label: 'Available quizzes', value: metrics.availableQuizCount ?? 0, sub: 'Ready to practice', tone: 'blue', Icon: ClipboardCheck },
+        { label: 'Completed attempts', value: metrics.attemptCount ?? 0, sub: 'Submitted quizzes', tone: 'green', Icon: CheckCircle2 },
+        { label: 'Average score', value: metrics.averageScore, suffix: '%', sub: 'Overall accuracy', tone: 'coral', Icon: Target }
       ];
 
   return (
     <div className="learning-metrics">
-      {entries.map(([label, value]) => (
-        <article className="learning-metric" key={label}>
-          <span>{label}</span>
-          <strong>{value ?? 0}</strong>
+      {entries.map(({ label, value, suffix = '', sub, tone, Icon }) => (
+        <article className={`learning-metric learning-metric--${tone}`} key={label}>
+          <div className="learning-metric__top">
+            <span>{label}</span>
+            <span className={`learning-metric__icon learning-metric__icon--${tone}`} aria-hidden="true">
+              <Icon size={16} strokeWidth={2.3} />
+            </span>
+          </div>
+          <strong><AnimatedMetricValue suffix={suffix} value={value} /></strong>
+          <small>{sub}</small>
         </article>
       ))}
     </div>
@@ -743,6 +815,17 @@ function QuestionEditor({ question, index, onChange, onRemove, canRemove }) {
   );
 }
 
+const presetQuizSubjects = [
+  'Mathematics',
+  'Science',
+  'Computer Science',
+  'English',
+  'Physics',
+  'Chemistry',
+  'Biology',
+  'History'
+];
+
 function QuizComposer({ classrooms, subjects, onCreated }) {
   const [title, setTitle] = useState('');
   const [classroomId, setClassroomId] = useState('');
@@ -753,6 +836,13 @@ function QuizComposer({ classrooms, subjects, onCreated }) {
     correctOption: 0,
     explanation: ''
   }]);
+  const [aiSubjectChoice, setAiSubjectChoice] = useState(() => (
+    subjects[0] ? `id:${subjects[0].id}` : `name:${presetQuizSubjects[0]}`
+  ));
+  const [customSubjectName, setCustomSubjectName] = useState('');
+  const [difficulty, setDifficulty] = useState('MEDIUM');
+  const [questionCount, setQuestionCount] = useState(5);
+  const [generating, setGenerating] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -762,6 +852,88 @@ function QuizComposer({ classrooms, subjects, onCreated }) {
       subjectName: subject.name
     }))
   ));
+
+  const extraSubjectNames = useMemo(() => {
+    const ownedNames = new Set(subjects.map((subject) => subject.name.trim().toLowerCase()));
+    return presetQuizSubjects.filter((name) => !ownedNames.has(name.toLowerCase()));
+  }, [subjects]);
+
+  useEffect(() => {
+    if (aiSubjectChoice.startsWith('id:')) {
+      const id = aiSubjectChoice.slice(3);
+      if (!subjects.some((subject) => subject.id === id)) {
+        setAiSubjectChoice(subjects[0] ? `id:${subjects[0].id}` : `name:${presetQuizSubjects[0]}`);
+      }
+    } else if (aiSubjectChoice.startsWith('name:') && subjects.length > 0 && aiSubjectChoice === `name:${presetQuizSubjects[0]}`) {
+      setAiSubjectChoice(`id:${subjects[0].id}`);
+    }
+  }, [aiSubjectChoice, subjects]);
+
+  const hasGeneratedPreview = questions.some((question) => (
+    question.prompt.trim() || question.options.some((option) => option.trim())
+  ));
+
+  async function generateMcqs(event) {
+    event.preventDefault();
+    const isCustom = aiSubjectChoice === 'custom';
+    const isOwnedSubject = aiSubjectChoice.startsWith('id:');
+    const subjectId = isOwnedSubject ? aiSubjectChoice.slice(3) : undefined;
+    const subjectName = isCustom
+      ? customSubjectName.trim()
+      : isOwnedSubject
+        ? subjects.find((subject) => subject.id === subjectId)?.name
+        : aiSubjectChoice.slice(5);
+
+    if (!subjectName) {
+      setError('Enter a subject name to generate questions.');
+      return;
+    }
+
+    const parsedCount = Number(questionCount);
+    if (!Number.isInteger(parsedCount) || parsedCount < 1 || parsedCount > 30) {
+      setError('Choose between 1 and 30 MCQs to generate.');
+      return;
+    }
+
+    setGenerating(true);
+    setError('');
+    setNotice('');
+    try {
+      const { data } = await api.post('/v1/education/quizzes/generate', {
+        ...(subjectId ? { subjectId } : { subjectName }),
+        difficulty,
+        questionCount: parsedCount
+      });
+      const generated = data.data.quiz;
+      setTitle(generated.title);
+      setQuestions(generated.questions.map((question) => ({
+        prompt: question.prompt,
+        options: question.options,
+        correctOption: question.correctOption,
+        explanation: question.explanation || ''
+      })));
+
+      if (!classroomId && classrooms.length === 1) {
+        setClassroomId(classrooms[0].id);
+      }
+      if (subjectId) {
+        const matchedSubject = subjects.find((subject) => subject.id === subjectId);
+        const subjectTopics = matchedSubject?.topics || [];
+        if (subjectTopics.length > 0 && !subjectTopics.some((topic) => topic.id === topicId)) {
+          setTopicId(subjectTopics[0].id);
+        }
+      }
+
+      const difficultyLabel = difficulty.charAt(0) + difficulty.slice(1).toLowerCase();
+      setNotice(
+        `Generated ${generated.questions.length} ${difficultyLabel} MCQ${generated.questions.length === 1 ? '' : 's'} for ${generated.subjectName}. Review below and publish when ready.`
+      );
+    } catch (requestError) {
+      setError(getError(requestError, 'Could not generate quiz questions.'));
+    } finally {
+      setGenerating(false);
+    }
+  }
 
   async function createQuiz(event) {
     event.preventDefault();
@@ -786,12 +958,85 @@ function QuizComposer({ classrooms, subjects, onCreated }) {
     }
   }
 
+  const canPublish = classrooms.length > 0 && topics.length > 0;
+
   return (
     <section className="workspace-panel quiz-composer" id="quiz-builder" aria-labelledby="quiz-builder-title">
       <div className="workspace-panel__heading">
         <div><p className="workspace-eyebrow">ASSESSMENT</p><h2 id="quiz-builder-title">Create a quiz</h2></div>
       </div>
-      {(!classrooms.length || !topics.length) ? (
+
+      <form className="quiz-ai-generator" onSubmit={generateMcqs}>
+        <div className="quiz-ai-generator__header">
+          <div>
+            <p className="workspace-eyebrow">AI QUIZ GENERATOR</p>
+            <h3>Generate MCQs from subject &amp; difficulty</h3>
+          </div>
+        </div>
+        <div className="quiz-ai-generator__grid">
+          <label>
+            Subject
+            <select
+              onChange={(event) => setAiSubjectChoice(event.target.value)}
+              value={aiSubjectChoice}
+            >
+              {subjects.length > 0 && (
+                <optgroup label="Your subjects">
+                  {subjects.map((subject) => (
+                    <option key={subject.id} value={`id:${subject.id}`}>{subject.name}</option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="Common subjects">
+                {extraSubjectNames.map((subjectName) => (
+                  <option key={subjectName} value={`name:${subjectName}`}>{subjectName}</option>
+                ))}
+              </optgroup>
+              <option value="custom">Other subject…</option>
+            </select>
+          </label>
+          {aiSubjectChoice === 'custom' && (
+            <label>
+              Subject name
+              <input
+                maxLength={120}
+                onChange={(event) => setCustomSubjectName(event.target.value)}
+                placeholder="e.g. Organic Chemistry"
+                required
+                value={customSubjectName}
+              />
+            </label>
+          )}
+          <label>
+            Difficulty level
+            <select onChange={(event) => setDifficulty(event.target.value)} value={difficulty}>
+              <option value="EASY">Easy</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="HARD">Hard</option>
+            </select>
+          </label>
+          <label>
+            Number of MCQs
+            <input
+              max={30}
+              min={1}
+              onChange={(event) => setQuestionCount(event.target.value)}
+              required
+              type="number"
+              value={questionCount}
+            />
+          </label>
+          <button
+            className="workspace-button"
+            disabled={generating || working}
+            type="submit"
+          >
+            {generating ? 'Generating MCQs…' : 'Generate MCQs'}
+          </button>
+        </div>
+      </form>
+
+      {!canPublish && (
         <div className="quiz-composer__prerequisites">
           <p className="workspace-empty">A classroom and at least one subject topic are needed before you can publish a quiz.</p>
           <div className="workspace-actions">
@@ -815,30 +1060,34 @@ function QuizComposer({ classrooms, subjects, onCreated }) {
             )}
           </div>
         </div>
-      ) : (
+      )}
+
+      {(canPublish || hasGeneratedPreview) && (
         <form className="workspace-form" onSubmit={createQuiz}>
           <label>
             Quiz title
             <input maxLength={160} onChange={(event) => setTitle(event.target.value)} required value={title} />
           </label>
-          <div className="workspace-form--row">
-            <label>
-              Classroom
-              <select onChange={(event) => setClassroomId(event.target.value)} required value={classroomId}>
-                <option value="">Choose classroom</option>
-                {classrooms.map((classroom) => <option key={classroom.id} value={classroom.id}>{classroom.name}</option>)}
-              </select>
-            </label>
-            <label>
-              Topic
-              <select onChange={(event) => setTopicId(event.target.value)} required value={topicId}>
-                <option value="">Choose topic</option>
-                {topics.map((topic) => (
-                  <option key={topic.id} value={topic.id}>{topic.subjectName} · {topic.name}</option>
-                ))}
-              </select>
-            </label>
-          </div>
+          {canPublish && (
+            <div className="workspace-form--row">
+              <label>
+                Classroom
+                <select onChange={(event) => setClassroomId(event.target.value)} required value={classroomId}>
+                  <option value="">Choose classroom</option>
+                  {classrooms.map((classroom) => <option key={classroom.id} value={classroom.id}>{classroom.name}</option>)}
+                </select>
+              </label>
+              <label>
+                Topic
+                <select onChange={(event) => setTopicId(event.target.value)} required value={topicId}>
+                  <option value="">Choose topic</option>
+                  {topics.map((topic) => (
+                    <option key={topic.id} value={topic.id}>{topic.subjectName} · {topic.name}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
           {questions.map((question, index) => (
             <QuestionEditor
               canRemove={questions.length > 1}
@@ -854,7 +1103,7 @@ function QuizComposer({ classrooms, subjects, onCreated }) {
           <div className="workspace-actions">
             <button
               className="workspace-button workspace-button--secondary"
-              disabled={questions.length >= 30}
+              disabled={questions.length >= 30 || generating}
               onClick={() => setQuestions((current) => [
                 ...current,
                 { prompt: '', options: ['', ''], correctOption: 0, explanation: '' }
@@ -863,9 +1112,11 @@ function QuizComposer({ classrooms, subjects, onCreated }) {
             >
               Add question
             </button>
-            <button className="workspace-button" disabled={working} type="submit">
-              {working ? 'Publishing…' : 'Publish quiz'}
-            </button>
+            {canPublish && (
+              <button className="workspace-button" disabled={working || generating} type="submit">
+                {working ? 'Publishing…' : 'Publish quiz'}
+              </button>
+            )}
           </div>
         </form>
       )}
@@ -874,7 +1125,52 @@ function QuizComposer({ classrooms, subjects, onCreated }) {
   );
 }
 
-function TeacherWorkspace({ data, reload }) {
+function TeacherSidebar({ user, view, onNavigate, counts }) {
+  const links = [
+    { id: 'teacher-overview', label: 'Overview', Icon: LayoutDashboard },
+    { id: 'teacher-classrooms', label: 'Classrooms', Icon: School, count: counts.classrooms },
+    { id: 'teacher-subjects', label: 'Subjects & topics', Icon: BookOpen, count: counts.subjects },
+    { id: 'quiz-builder', label: 'Quiz builder', Icon: Sparkles, count: counts.quizzes },
+    { id: 'teacher-materials', label: 'Materials', Icon: FolderOpen, count: counts.materials },
+    { id: 'teacher-analytics', label: 'Analytics & reports', Icon: BarChart3 }
+  ];
+
+  return (
+    <aside className="student-sidebar teacher-sidebar">
+      <nav aria-label="Teacher dashboard">
+        {links.map(({ id, label, Icon, count }) => (
+          <button
+            aria-current={view === id ? 'page' : undefined}
+            className={`student-sidebar__link${view === id ? ' student-sidebar__link--active' : ''}`}
+            key={id}
+            onClick={() => {
+              onNavigate(id);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            type="button"
+          >
+            <span className="sidebar-link__label">
+              <Icon aria-hidden="true" size={16} strokeWidth={2.2} />
+              <span>{label}</span>
+            </span>
+            {count !== undefined && <span className="sidebar-link__badge">{count}</span>}
+          </button>
+        ))}
+      </nav>
+      <div className="student-sidebar__profile">
+        <span className="student-sidebar__avatar profile-avatar--4">
+          <UserRound aria-hidden="true" size={18} />
+        </span>
+        <span>
+          <strong>{user.displayName || user.name}</strong>
+          <small>Instructor</small>
+        </span>
+      </div>
+    </aside>
+  );
+}
+
+function TeacherWorkspace({ data, reload, view, onNavigate }) {
   const [selectedClassroomId, setSelectedClassroomId] = useState('');
 
   useEffect(() => {
@@ -883,31 +1179,133 @@ function TeacherWorkspace({ data, reload }) {
     }
   }, [data.classrooms, selectedClassroomId]);
 
+  if (view === 'teacher-classrooms') {
+    return <ClassroomManager classrooms={data.classrooms} onCreated={reload} />;
+  }
+
+  if (view === 'teacher-subjects') {
+    return <SubjectManager subjects={data.subjects} onCreated={reload} />;
+  }
+
+  if (view === 'quiz-builder') {
+    return (
+      <>
+        <QuizComposer classrooms={data.classrooms} onCreated={reload} subjects={data.subjects} />
+        <section className="workspace-panel" aria-labelledby="teacher-quizzes-title">
+          <div className="workspace-panel__heading">
+            <div>
+              <p className="workspace-eyebrow">CLASS CONTENT</p>
+              <h2 id="teacher-quizzes-title">Published quizzes</h2>
+            </div>
+            <span className="student-quiz-library__count">{data.quizzes.length} PUBLISHED</span>
+          </div>
+          <QuizList quizzes={data.quizzes} />
+        </section>
+      </>
+    );
+  }
+
+  if (view === 'teacher-materials') {
+    return (
+      <>
+        <ClassroomMaterials classrooms={data.classrooms} materials={data.materials} onCreated={reload} />
+        <TeacherLearningMaterialUpload classrooms={data.classrooms} />
+      </>
+    );
+  }
+
+  if (view === 'teacher-analytics') {
+    return (
+      <>
+        <TeacherPerformance
+          classroomId={selectedClassroomId}
+          classrooms={data.classrooms}
+          onClassroomChange={setSelectedClassroomId}
+        />
+        <TeacherClassReport
+          classroomId={selectedClassroomId}
+          classrooms={data.classrooms}
+          onClassroomChange={setSelectedClassroomId}
+        />
+        <section className="workspace-panel" aria-labelledby="teacher-attempts-title">
+          <div className="workspace-panel__heading">
+            <div>
+              <p className="workspace-eyebrow">RECENT SUBMISSIONS</p>
+              <h2 id="teacher-attempts-title">Student attempts</h2>
+            </div>
+            <span className="student-quiz-library__count">{data.attempts.length} TOTAL</span>
+          </div>
+          <AttemptList attempts={data.attempts} teacher />
+        </section>
+      </>
+    );
+  }
+
   return (
-    <>
-      <ClassroomManager classrooms={data.classrooms} onCreated={reload} />
-      <ClassroomMaterials classrooms={data.classrooms} materials={data.materials} onCreated={reload} />
-      <TeacherLearningMaterialUpload classrooms={data.classrooms} />
-      <TeacherPerformance
-        classroomId={selectedClassroomId}
-        classrooms={data.classrooms}
-        onClassroomChange={setSelectedClassroomId}
-      />
-      <TeacherClassReport
-        classroomId={selectedClassroomId}
-        classrooms={data.classrooms}
-        onClassroomChange={setSelectedClassroomId}
-      />
-      <SubjectManager subjects={data.subjects} onCreated={reload} />
-      <QuizComposer classrooms={data.classrooms} onCreated={reload} subjects={data.subjects} />
-      <section className="workspace-panel" aria-labelledby="teacher-quizzes-title">
-        <p className="workspace-eyebrow">CLASS CONTENT</p>
-        <h2 id="teacher-quizzes-title">Published quizzes</h2>
-        <QuizList quizzes={data.quizzes} />
-        <h2 className="workspace-subheading">Student attempts</h2>
-        <AttemptList attempts={data.attempts} teacher />
+    <div className="teacher-overview-stack">
+      <section className="quick-actions-grid" aria-label="Quick teacher actions">
+        <button className="quick-action-card quick-action-card--yellow" onClick={() => onNavigate('quiz-builder')} type="button">
+          <span className="quick-action-card__icon"><Sparkles aria-hidden="true" size={18} /></span>
+          <div>
+            <strong>Generate AI quiz</strong>
+            <small>Pick subject, difficulty &amp; MCQ count</small>
+          </div>
+          <ArrowRight aria-hidden="true" className="quick-action-card__arrow" size={16} />
+        </button>
+        <button className="quick-action-card quick-action-card--blue" onClick={() => onNavigate('teacher-classrooms')} type="button">
+          <span className="quick-action-card__icon"><Plus aria-hidden="true" size={18} /></span>
+          <div>
+            <strong>Manage classrooms</strong>
+            <small>Create classes &amp; enroll students</small>
+          </div>
+          <ArrowRight aria-hidden="true" className="quick-action-card__arrow" size={16} />
+        </button>
+        <button className="quick-action-card quick-action-card--green" onClick={() => onNavigate('teacher-subjects')} type="button">
+          <span className="quick-action-card__icon"><BookOpen aria-hidden="true" size={18} /></span>
+          <div>
+            <strong>Subjects &amp; topics</strong>
+            <small>Organize curriculum units</small>
+          </div>
+          <ArrowRight aria-hidden="true" className="quick-action-card__arrow" size={16} />
+        </button>
+        <button className="quick-action-card quick-action-card--coral" onClick={() => onNavigate('teacher-analytics')} type="button">
+          <span className="quick-action-card__icon"><BarChart3 aria-hidden="true" size={18} /></span>
+          <div>
+            <strong>Class diagnostics</strong>
+            <small>Inspect misconceptions &amp; at-risk alerts</small>
+          </div>
+          <ArrowRight aria-hidden="true" className="quick-action-card__arrow" size={16} />
+        </button>
       </section>
-    </>
+
+      <div className="student-dashboard-grid">
+        <section className="workspace-panel" aria-labelledby="teacher-overview-quizzes">
+          <div className="workspace-panel__heading">
+            <div>
+              <p className="workspace-eyebrow">ASSESSMENTS</p>
+              <h2 id="teacher-overview-quizzes">Published quizzes</h2>
+            </div>
+            <button className="workspace-text-button" onClick={() => onNavigate('quiz-builder')} type="button">
+              Open builder →
+            </button>
+          </div>
+          <QuizList quizzes={data.quizzes.slice(0, 5)} />
+        </section>
+
+        <section className="workspace-panel" aria-labelledby="teacher-overview-attempts">
+          <div className="workspace-panel__heading">
+            <div>
+              <p className="workspace-eyebrow">ACTIVITY</p>
+              <h2 id="teacher-overview-attempts">Recent attempts</h2>
+            </div>
+            <button className="workspace-text-button" onClick={() => onNavigate('teacher-analytics')} type="button">
+              View reports →
+            </button>
+          </div>
+          <AttemptList attempts={data.attempts.slice(0, 5)} teacher />
+        </section>
+      </div>
+    </div>
   );
 }
 
@@ -1337,15 +1735,33 @@ function TeacherClassReport({ classrooms, classroomId, onClassroomChange }) {
   );
 }
 
+function scoreTone(score) {
+  if (score >= 80) return 'strong';
+  if (score >= 60) return 'developing';
+  return 'weak';
+}
+
+function summarizeConfidence(answers = []) {
+  const counts = { HIGH: 0, MEDIUM: 0, LOW: 0 };
+  for (const answer of answers) {
+    if (counts[answer.confidence] !== undefined) counts[answer.confidence] += 1;
+  }
+  return counts;
+}
+
 function QuizList({ quizzes, onStart }) {
   if (!quizzes.length) return <p className="workspace-empty">No quizzes yet.</p>;
   return (
     <div className="workspace-list">
       {quizzes.map((quiz) => (
         <article className="workspace-list-card" key={quiz.id}>
-          <div>
+          <div className="workspace-list-card__body">
+            <div className="workspace-chip-row">
+              <span className="topic-chip">{quiz.topic.subject.name}</span>
+              <span className="topic-chip topic-chip--muted">{quiz.topic.name}</span>
+              <span className="topic-chip topic-chip--muted">{quiz.classroom.name}</span>
+            </div>
             <h3>{quiz.title}</h3>
-            <p>{quiz.topic.subject.name} · {quiz.topic.name} · {quiz.classroom.name}</p>
             <small>{quiz._count.questions} questions · {quiz._count.attempts} attempts</small>
           </div>
           {onStart && <button className="workspace-button" onClick={() => onStart(quiz.id)} type="button">Start quiz</button>}
@@ -1359,16 +1775,28 @@ function AttemptList({ attempts, teacher = false }) {
   if (!attempts.length) return <p className="workspace-empty">No quiz attempts yet.</p>;
   return (
     <div className="workspace-list">
-      {attempts.map((attempt) => (
-        <article className="workspace-list-card" key={attempt.id}>
-          <div>
-            <h3>{attempt.quiz.title}</h3>
-            <p>{attempt.quiz.topic.subject.name} · {attempt.quiz.topic.name}{teacher ? ` · ${attempt.user.name}` : ''}</p>
-            <small>{new Date(attempt.submittedAt).toLocaleString()}</small>
-          </div>
-          <strong className="workspace-score">{attempt.scorePercent}%</strong>
-        </article>
-      ))}
+      {attempts.map((attempt) => {
+        const confidence = summarizeConfidence(attempt.answers);
+        return (
+          <article className="workspace-list-card" key={attempt.id}>
+            <div className="workspace-list-card__body">
+              <div className="workspace-chip-row">
+                <span className="topic-chip">{attempt.quiz.topic.subject.name}</span>
+                <span className="topic-chip topic-chip--muted">{attempt.quiz.topic.name}</span>
+                {teacher && <span className="topic-chip topic-chip--blue">{attempt.user.name}</span>}
+              </div>
+              <h3>{attempt.quiz.title}</h3>
+              <small>
+                {new Date(attempt.submittedAt).toLocaleString()}
+                {(attempt.answers?.length > 0) && ` · Confidence: ${confidence.HIGH} High · ${confidence.MEDIUM} Med · ${confidence.LOW} Low`}
+              </small>
+            </div>
+            <strong className={`workspace-score score-pill score-pill--${scoreTone(attempt.scorePercent)}`}>
+              {attempt.scorePercent}%
+            </strong>
+          </article>
+        );
+      })}
     </div>
   );
 }
@@ -1595,7 +2023,7 @@ function QuizAttemptForm({ quiz, onBack, onSubmitted }) {
   );
 }
 
-function StudentWorkspace({ data, reload, view, user }) {
+function StudentWorkspace({ data, reload, view, user, onNavigate }) {
   const [activeQuiz, setActiveQuiz] = useState(null);
   const [error, setError] = useState('');
   const [showAllAttempts, setShowAllAttempts] = useState(false);
@@ -1696,25 +2124,49 @@ function StudentWorkspace({ data, reload, view, user }) {
             </section>
           )}
         </section>
+      ) : view === 'student-analytics' ? (
+        <StudentAnalytics
+          attempts={data.attempts}
+          onExploreQuizzes={() => onNavigate?.('student-quizzes')}
+        />
       ) : view === 'student-leaderboard' ? (
         <ClassroomLeaderboard classrooms={data.classrooms} />
       ) : view === 'student-badges' ? (
         <BadgeDisplay />
+      ) : view === 'student-history' ? (
+        <section className="student-quiz-library" id="student-history" aria-labelledby="student-history-title">
+          <header className="student-quiz-library__heading">
+            <div>
+              <p className="workspace-eyebrow">ATTEMPT LOG</p>
+              <h1 id="student-history-title">Quiz history</h1>
+              <p>Every attempt with your score and confidence distribution.</p>
+            </div>
+            <span className="student-quiz-library__count">{data.attempts.length} ATTEMPTS</span>
+          </header>
+          <section className="workspace-panel">
+            <AttemptList attempts={data.attempts} />
+          </section>
+        </section>
       ) : (
         <div className="student-dashboard-content">
           {error && <p className="workspace-error" role="alert">{error}</p>}
           {data.quizzes[0] ? (
             <section className="student-next-quiz" id="student-quizzes" aria-labelledby="next-quiz-title">
               <div>
-                <p className="workspace-eyebrow">NEXT QUIZ</p>
-                <h2 id="next-quiz-title">{data.quizzes[0].title}</h2>
-                <p>
-                  {data.quizzes[0].topic.subject.name} · {data.quizzes[0].topic.name}
-                  {' · '}{data.quizzes[0]._count.questions} questions
+                <p className="workspace-eyebrow workspace-eyebrow--live">
+                  <span className="live-dot" aria-hidden="true" />
+                  UP NEXT · RECOMMENDED
                 </p>
+                <h2 id="next-quiz-title">{data.quizzes[0].title}</h2>
+                <div className="student-next-quiz__tags">
+                  <span className="topic-chip">{data.quizzes[0].topic.subject.name}</span>
+                  <span className="topic-chip">{data.quizzes[0].topic.name}</span>
+                  <span className="topic-chip">{data.quizzes[0]._count.questions} questions</span>
+                  <span className="topic-chip">{data.quizzes[0].classroom.name}</span>
+                </div>
               </div>
               <button className="workspace-button" onClick={() => startQuiz(data.quizzes[0].id)} type="button">
-                Start quiz
+                Start quiz →
               </button>
             </section>
           ) : (
@@ -1722,10 +2174,39 @@ function StudentWorkspace({ data, reload, view, user }) {
               <div>
                 <p className="workspace-eyebrow">NEXT QUIZ</p>
                 <h2 id="next-quiz-title">No quizzes assigned yet</h2>
-                <p>Your teacher’s quizzes will appear here.</p>
+                <p>Your teacher’s quizzes will appear here, or you can generate a live AI quiz from your own notes.</p>
               </div>
+              <button className="workspace-button" onClick={() => onNavigate?.('student-decks')} type="button">
+                Try AI Live Quiz →
+              </button>
             </section>
           )}
+          <section className="quick-actions-grid quick-actions-grid--three" aria-label="Quick student shortcuts">
+            <button className="quick-action-card quick-action-card--yellow" onClick={() => onNavigate?.('student-decks')} type="button">
+              <span className="quick-action-card__icon"><Sparkles aria-hidden="true" size={18} /></span>
+              <div>
+                <strong>AI Live Quiz</strong>
+                <small>Practice from uploaded notes</small>
+              </div>
+              <ArrowRight aria-hidden="true" className="quick-action-card__arrow" size={16} />
+            </button>
+            <button className="quick-action-card quick-action-card--green" onClick={() => onNavigate?.('student-analytics')} type="button">
+              <span className="quick-action-card__icon"><BarChart3 aria-hidden="true" size={18} /></span>
+              <div>
+                <strong>Learning Analytics</strong>
+                <small>Score trends, histograms &amp; mastery</small>
+              </div>
+              <ArrowRight aria-hidden="true" className="quick-action-card__arrow" size={16} />
+            </button>
+            <button className="quick-action-card quick-action-card--coral" onClick={() => onNavigate?.('student-badges')} type="button">
+              <span className="quick-action-card__icon"><Award aria-hidden="true" size={18} /></span>
+              <div>
+                <strong>Badges &amp; Streaks</strong>
+                <small>Track unlocked milestones</small>
+              </div>
+              <ArrowRight aria-hidden="true" className="quick-action-card__arrow" size={16} />
+            </button>
+          </section>
           <div className="student-dashboard-grid">
             {data.quizzes.length > 1 && (
               <section className="workspace-panel" id="student-more-quizzes" aria-labelledby="available-quizzes-title">
@@ -1763,56 +2244,53 @@ function StudentWorkspace({ data, reload, view, user }) {
   );
 }
 
-function StudentSidebar({ user, view, onNavigate }) {
+function StudentSidebar({ user, view, onNavigate, quizCount = 0 }) {
   function navigateTo(section) {
-    if (section === 'profile') {
-      onNavigate('profile');
-      window.scrollTo({ top: 0 });
-      return;
-    }
-
     onNavigate(section);
-    if (section === 'dashboard') {
-      window.scrollTo({ top: 0 });
-      return;
-    }
-    window.setTimeout(() => {
-      document.getElementById(section)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 0);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   const links = [
-    { id: 'dashboard', label: 'Dashboard' },
-    { id: 'student-quizzes', label: 'Quizzes' },
-    { id: 'student-materials', label: 'Materials' },
-    { id: 'student-decks', label: 'Learning decks' },
-    { id: 'student-leaderboard', label: 'Leaderboard' },
-    { id: 'student-badges', label: 'Badges' },
-    { id: 'student-history', label: 'History' },
-    { id: 'profile', label: 'Profile' }
+    { id: 'dashboard', label: 'Dashboard', Icon: LayoutDashboard },
+    { id: 'student-quizzes', label: 'Quizzes', Icon: ClipboardCheck, count: quizCount },
+    { id: 'student-materials', label: 'Materials', Icon: FolderOpen },
+    { id: 'student-decks', label: 'Learning decks', Icon: Sparkles },
+    { id: 'student-analytics', label: 'Analytics', Icon: BarChart3 },
+    { id: 'student-leaderboard', label: 'Leaderboard', Icon: Trophy },
+    { id: 'student-badges', label: 'Badges', Icon: Award },
+    { id: 'student-history', label: 'History', Icon: History },
+    { id: 'profile', label: 'Profile', Icon: UserRound }
   ];
 
   return (
     <aside className="student-sidebar">
       <nav aria-label="Student dashboard">
-        {links.map(({ id, label }) => (
-          <button
-            aria-current={(view === id || (id === 'profile' && view === 'edit-profile')) ? 'page' : undefined}
-            className={`student-sidebar__link${view === id || (id === 'profile' && view === 'edit-profile') ? ' student-sidebar__link--active' : ''}`}
-            key={id}
-            onClick={() => navigateTo(id)}
-            type="button"
-          >
-            {label}
-          </button>
-        ))}
+        {links.map(({ id, label, Icon, count }) => {
+          const active = view === id || (id === 'profile' && view === 'edit-profile');
+          return (
+            <button
+              aria-current={active ? 'page' : undefined}
+              className={`student-sidebar__link${active ? ' student-sidebar__link--active' : ''}`}
+              key={id}
+              onClick={() => navigateTo(id)}
+              type="button"
+            >
+              <span className="sidebar-link__label">
+                <Icon aria-hidden="true" size={16} strokeWidth={2.2} />
+                <span>{label}</span>
+              </span>
+              {count > 0 && <span className="sidebar-link__badge">{count}</span>}
+            </button>
+          );
+        })}
       </nav>
       <div className="student-sidebar__profile">
         <span className={`student-sidebar__avatar profile-avatar--${user.profileAvatar?.replace('avatar-', '') || 3}`}>
-          <UserRound aria-hidden="true" size={18} />
+          <AvatarIcon avatar={user.profileAvatar} size={18} />
         </span>
         <span>
           <strong>{user.displayName || user.name}</strong>
+          <small>Student</small>
         </span>
       </div>
     </aside>
@@ -1826,9 +2304,11 @@ export default function LearningWorkspace() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [view, setView] = useState('dashboard');
+  const [teacherView, setTeacherView] = useState('teacher-overview');
   const [setupReady, setSetupReady] = useState(false);
   const role = user.role;
   const isStudentDashboard = role === 'STUDENT' && user.profileComplete && !setupReady;
+  const isTeacherDashboard = role === 'TEACHER';
 
   const reload = useCallback(async () => {
     setError('');
@@ -1889,7 +2369,7 @@ export default function LearningWorkspace() {
       <PageHeader onSignOut={handleSignOut} setupReady={setupReady} user={user} />
       {isStudentDashboard ? (
         <div className="student-dashboard-layout">
-          <StudentSidebar onNavigate={setView} user={user} view={view} />
+          <StudentSidebar onNavigate={setView} quizCount={data?.quizzes?.length || 0} user={user} view={view} />
           <main className="student-dashboard-main">
             {view === 'profile' ? (
               <StudentProfileOverview
@@ -1916,48 +2396,69 @@ export default function LearningWorkspace() {
                 ) : (
                   <>
                     <MetricCards metrics={data.summary} role={role} />
-                    <StudentWorkspace data={data} reload={reload} user={user} view={view} />
+                    <div className="workspace-stage" key={view}>
+                      <StudentWorkspace data={data} onNavigate={setView} reload={reload} user={user} view={view} />
+                    </div>
                   </>
                 )}
               </>
             )}
           </main>
         </div>
+      ) : isTeacherDashboard ? (
+        <div className="student-dashboard-layout">
+          <TeacherSidebar
+            counts={{
+              classrooms: data?.classrooms?.length || 0,
+              subjects: data?.subjects?.length || 0,
+              quizzes: data?.quizzes?.length || 0,
+              materials: data?.materials?.length || 0
+            }}
+            onNavigate={setTeacherView}
+            user={user}
+            view={teacherView}
+          />
+          <main className="student-dashboard-main">
+            <p className="workspace-eyebrow">TEACHER WORKSPACE</p>
+            <div className="teacher-dashboard-heading">
+              <div>
+                <h1>Welcome, {user.displayName || user.name}</h1>
+                <p className="learning-intro">Classes, assessments, AI quiz generation, and student diagnostics.</p>
+              </div>
+              <button
+                className="workspace-button"
+                onClick={() => {
+                  setTeacherView('quiz-builder');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                type="button"
+              >
+                <Sparkles aria-hidden="true" size={15} />
+                Create a quiz
+              </button>
+            </div>
+            {error && <p className="workspace-error" role="alert">{error}</p>}
+            {loading ? (
+              <p role="status">Loading your workspace…</p>
+            ) : !data ? (
+              <p className="workspace-empty">Your workspace is unavailable right now.</p>
+            ) : (
+              <>
+                <MetricCards metrics={data.summary} role={role} />
+                <div className="workspace-stage" key={teacherView}>
+                  <TeacherWorkspace data={data} onNavigate={setTeacherView} reload={reload} view={teacherView} />
+                </div>
+              </>
+            )}
+          </main>
+        </div>
       ) : (
-        <main className={`learning-content${role === 'STUDENT' ? ' learning-content--onboarding' : ''}`}>
+        <main className="learning-content learning-content--onboarding">
           {role === 'STUDENT' && !user.profileComplete ? (
             <StudentProfileForm onSaved={handleProfileSaved} setup user={user} />
           ) : setupReady ? (
             <SetupComplete onContinue={() => setSetupReady(false)} />
-          ) : (
-            <>
-              <p className="workspace-eyebrow">TEACHER WORKSPACE</p>
-              <div className="teacher-dashboard-heading">
-                <div>
-                  <h1>Welcome, {user.displayName || user.name}</h1>
-                  <p className="learning-intro">Classes, assessments, and student progress.</p>
-                </div>
-                <button
-                  className="workspace-button"
-                  onClick={() => document.getElementById('quiz-builder')?.scrollIntoView({ behavior: 'smooth' })}
-                  type="button"
-                >
-                  Create a quiz ↓
-                </button>
-              </div>
-              {error && <p className="workspace-error" role="alert">{error}</p>}
-              {loading ? (
-                <p role="status">Loading your workspace…</p>
-              ) : !data ? (
-                <p className="workspace-empty">Your workspace is unavailable right now.</p>
-              ) : (
-                <>
-                  <MetricCards metrics={data.summary} role={role} />
-                  <TeacherWorkspace data={data} reload={reload} />
-                </>
-              )}
-            </>
-          )}
+          ) : null}
         </main>
       )}
     </div>

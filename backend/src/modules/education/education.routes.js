@@ -1,8 +1,10 @@
 const { Router } = require('express');
 const { z } = require('zod');
 const { authenticate, authorize } = require('../../middlewares/authenticate');
+const { teacherQuizGenerationRateLimiter } = require('../../middlewares/rateLimiter');
 const validate = require('../../middlewares/validate');
 const controller = require('./education.controller');
+const { MAX_GENERATED_QUESTIONS } = require('./quiz.generator');
 
 const router = Router();
 const empty = z.object({});
@@ -45,6 +47,25 @@ router.post(
   controller.createTopic
 );
 router.get('/quizzes', controller.listQuizzes);
+router.post(
+  '/quizzes/generate',
+  authorize('TEACHER'),
+  teacherQuizGenerationRateLimiter,
+  validate(z.object({
+    body: z.object({
+      subjectId: z.string().uuid().optional(),
+      subjectName: z.string().trim().min(1).max(120).optional(),
+      topicName: z.string().trim().min(1).max(120).optional(),
+      difficulty: z.enum(['EASY', 'MEDIUM', 'HARD']),
+      questionCount: z.number().int().min(1).max(MAX_GENERATED_QUESTIONS)
+    }).refine((body) => Boolean(body.subjectId || body.subjectName), {
+      message: 'Select a subject or enter a subject name.'
+    }),
+    params: empty,
+    query: empty
+  })),
+  controller.generateQuiz
+);
 router.post(
   '/quizzes',
   authorize('TEACHER'),

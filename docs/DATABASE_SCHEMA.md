@@ -36,9 +36,9 @@ APEX Phase 1 calculates mastery deterministically from the precomputed summaries
 ## APEX dynamic learning decks
 
 - `apex_materials`: uploaded teacher or student source files stored as PostgreSQL `BYTEA`. Teacher files are scoped to a classroom; student files are private. Supported PDFs are capped at 5 MB; UTF-8 text/Markdown files at 100 KB.
-- `learning_decks`: validated Grok output stored as JSON slides, with student ownership and an optional source-material reference. Deleting a source preserves generated decks and sets their source reference to null.
+- `learning_decks`: validated AI-generated output stored as JSON slides, with student ownership and an optional source-material reference. Deleting a source preserves generated decks and sets their source reference to null.
 - `learning_deck_topics`: topics selected from the student's established weak mastery evidence for each deck.
 
-Teacher sources are visible only to members of their classroom; students can access their own private uploads. Only a bounded set of relevant passages is sent to Grok when a student explicitly requests generation. The deck migration is additive and is not applied automatically; review the target database before deploying it.
+Teacher sources are visible only to members of their classroom; students can access their own private uploads. Only a bounded set of relevant passages is sent to the configured AI service when a student explicitly requests generation. The deck migration is additive and is not applied automatically; review the target database before deploying it.
 
 The complete Prisma model is in `backend/prisma/schema.prisma`. Apply the APEX migrations in order; the performance migration requires PostgreSQL with pgvector. Use Prisma migrations for all schema changes. Never use `migrate reset` against a shared or production database.

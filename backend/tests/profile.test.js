@@ -17,16 +17,16 @@ test('student profile is incomplete until all setup details are saved', () => {
   });
 });
 
-test('student profile is complete when display name, avatar, grade, and subjects exist', () => {
+test('student profile is complete when display name, avatar, and subjects exist', () => {
   assert.deepEqual(getUserProfile({
     displayName: 'Sam',
     profileAvatar: 'avatar-3',
-    grade: 10,
+    grade: null,
     interestedSubjects: ['Science']
   }), {
     displayName: 'Sam',
     profileAvatar: 'avatar-3',
-    grade: 10,
+    grade: null,
     subjects: ['Science'],
     profileComplete: true
   });

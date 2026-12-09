@@ -1,0 +1,13 @@
+node_modules
+npm-debug.log*
+Dockerfile
+.dockerignore
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+tests
+coverage
+*.md
+prisma/migrations/**/README*
