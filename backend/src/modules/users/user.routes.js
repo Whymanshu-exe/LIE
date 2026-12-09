@@ -25,7 +25,7 @@ router.patch(
     body: z.object({
       displayName: z.string().trim().min(1).max(160),
       profileAvatar: z.string().regex(/^avatar-[1-8]$/),
-      grade: z.number().int().min(9).max(12),
+      grade: z.number().int().min(1).max(12).nullable().optional(),
       subjects: z.array(z.enum(profileSubjects)).min(1).max(profileSubjects.length)
     }),
     params: z.object({}),

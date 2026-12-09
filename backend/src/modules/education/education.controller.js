@@ -31,6 +31,15 @@ async function createTopic(req, res) {
   });
 }
 
+async function generateQuiz(req, res) {
+  const quiz = await service.generateQuiz(req.user.id, req.validated.body);
+  return res.status(200).json({
+    success: true,
+    message: 'Quiz questions generated.',
+    data: { quiz }
+  });
+}
+
 async function createQuiz(req, res) {
   const quiz = await service.createQuiz(req.user.id, req.validated.body);
   return res.status(201).json({
@@ -93,6 +102,7 @@ module.exports = {
   createQuiz,
   createSubject,
   createTopic,
+  generateQuiz,
   getQuiz,
   getSummary,
   listAttempts,

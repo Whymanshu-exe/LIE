@@ -33,7 +33,12 @@ async function updateStudentProfile(req, res) {
   const { displayName, profileAvatar, grade, subjects } = req.validated.body;
   const user = await prisma.user.update({
     where: { id: req.user.id },
-    data: { displayName, profileAvatar, grade, interestedSubjects: subjects },
+    data: {
+      displayName,
+      profileAvatar,
+      ...(grade !== undefined ? { grade } : {}),
+      interestedSubjects: subjects
+    },
     select: {
       id: true,
       email: true,

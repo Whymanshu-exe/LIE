@@ -2,10 +2,14 @@ const { Prisma } = require('@prisma/client');
 const prisma = require('../../config/prisma');
 const httpError = require('../../utils/httpError');
 const badgeService = require('../badges/badge.service');
+const { createTeacherQuizGenerator } = require('./quiz.generator');
 
 const publicQuestion = ({ id, orderIndex, prompt, options }) => ({ id, orderIndex, prompt, options });
 
-function createEducationService(database = prisma) {
+function createEducationService(
+  database = prisma,
+  { quizGenerator = createTeacherQuizGenerator() } = {}
+) {
   async function createSubject(ownerId, data) {
     try {
       return await database.subject.create({
@@ -48,6 +52,29 @@ function createEducationService(database = prisma) {
       }
       throw error;
     }
+  }
+
+  async function generateQuiz(teacherId, data) {
+    let subjectName = data.subjectName?.trim();
+    if (data.subjectId) {
+      const subject = await database.subject.findFirst({
+        where: { id: data.subjectId, ownerId: teacherId },
+        select: { id: true, name: true }
+      });
+      if (!subject) throw httpError(404, 'SUBJECT_NOT_FOUND', 'Subject not found.');
+      subjectName = subject.name;
+    }
+
+    if (!subjectName) {
+      throw httpError(400, 'SUBJECT_REQUIRED', 'Select a subject or enter a subject name.');
+    }
+
+    return quizGenerator.generate({
+      subjectName,
+      topicName: data.topicName,
+      difficulty: data.difficulty,
+      questionCount: data.questionCount
+    });
   }
 
   async function createQuiz(teacherId, data) {
@@ -380,6 +407,7 @@ function createEducationService(database = prisma) {
     createSubject,
     createTopic,
     createQuiz,
+    generateQuiz,
     getQuiz,
     getSummary,
     listAttempts,

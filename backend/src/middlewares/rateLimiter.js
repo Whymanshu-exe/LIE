@@ -6,8 +6,8 @@ const config = require('../config/env');
 let rateLimitRedis;
 if (config.redisUrl) {
   rateLimitRedis = new Redis(config.redisUrl, {
-    commandTimeout: 1000,
-    connectTimeout: 1000,
+    commandTimeout: 5000,
+    connectTimeout: 5000,
     lazyConnect: true,
     maxRetriesPerRequest: 1
   });
@@ -66,6 +66,11 @@ const learningDeckRateLimiter = createUserRateLimiter(
   'Too many deck generations. Please try again later.',
   'LEARNING_DECK_RATE_LIMIT_EXCEEDED'
 );
+const teacherQuizGenerationRateLimiter = createUserRateLimiter(
+  15,
+  'Too many AI quiz generations. Please try again later.',
+  'QUIZ_GENERATION_RATE_LIMIT_EXCEEDED'
+);
 
 async function closeRateLimitRedis() {
   if (!rateLimitRedis) return;
@@ -77,5 +82,6 @@ module.exports = {
   closeRateLimitRedis,
   generalRateLimiter,
   learningDeckRateLimiter,
-  materialUploadRateLimiter
+  materialUploadRateLimiter,
+  teacherQuizGenerationRateLimiter
 };
