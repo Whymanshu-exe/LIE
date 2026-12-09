@@ -1,37 +1,43 @@
 # Implementation Roadmap
 
+## Current snapshot
+
+- **Foundation/Auth**: API envelope, `/api/v1`, security middleware, PostgreSQL health, Google ID-token auth, DB sessions, RBAC.
+- **Core product**: classrooms/membership, subjects/topics/quizzes/attempts, teacher-access request/admin approval, profile, dashboard summaries.
+- **APEX**: knowledge graph + mastery, material upload/indexing, async learning-deck generation, student deck workspace, AI usage tracking.
+- **Platform/Delivery**: Dockerized backend, GitHub Actions CI, GHCR image publish, EC2 deploy workflow + Nginx prod compose.
+
 ## Completed
 
 ### Phase 1 - Secure Backend Foundation
-
 - Standard API response envelope.
 - `/api/v1` routing with legacy `/api` compatibility.
-- Helmet, CORS, JSON limits, request IDs, and structured request logs.
-- Centralized 404 and error responses.
-- General request rate limiting.
-- Zod-based validation middleware.
-- PostgreSQL health checking.
-- Graceful server shutdown.
-
-## Completed
+- Helmet, CORS, JSON limits, request IDs, structured request logs.
+- Centralized 404/error responses.
+- Rate limiting and Zod validation middleware.
+- PostgreSQL health checking and graceful shutdown.
 
 ### Phase 2 - Database and Authentication
-
-- Additive Prisma schema and initial migration applied for users, sessions, and classrooms.
-- Google Identity Services ID-token verification and database-backed session code implemented.
-- Student-default role policy and teacher promotion CLI implemented.
-- Classroom ownership and enrollment endpoints implemented.
-- Frontend Google sign-in is wired and verified in the local environment.
-- Live classroom membership and teacher-permission flow still needs end-to-end verification.
-
-## In progress
+- Prisma schema/migrations for users, sessions, classrooms.
+- Google ID-token verification + DB-backed session cookie auth.
+- Student-default role policy and teacher promotion/admin approval flow.
+- Classroom ownership/enrollment endpoints.
 
 ### Phase 3 - Core Learning and Assessment MVP
+- Teacher/student dashboards with DB-backed metrics.
+- Teacher classroom/subject/topic/MCQ quiz management.
+- Student quiz attempts, confidence capture, scoring, explanations, attempt history.
+- Classroom materials and analytics/report endpoints.
 
-- Teacher access requests, verified-admin review, and teacher-role approval workflow.
-- Teacher and student dashboards with database-backed metrics.
-- Teacher classroom, subject, topic, and MCQ quiz management.
-- Student quiz attempts, confidence capture, scoring, explanations, and attempt history.
-- Apply the additive Phase 3 migration only after approving deployment to the hosted database.
+### Phase 4 - APEX / Intelligence
+- Topic prerequisite graph and mastery summaries.
+- Material upload, chunking/indexing, and background jobs (BullMQ/Redis worker).
+- Personalized learning deck generation (Gemini) with job status/polling.
+- Badges and learning workspace UI.
 
-Topic-wise analysis, personalized recommendations, and advanced teacher analytics remain later phases.
+## Ongoing / next
+
+- End-to-end production verification across frontend + backend environments.
+- Observability/alerts (job failures, AI errors, latency).
+- Further recommendation quality and analytics depth.
+- Backup/restore and operational runbooks for DB/Redis.

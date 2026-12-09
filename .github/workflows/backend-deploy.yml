@@ -17,6 +17,7 @@ on:
       - "backend/**"
       - ".github/workflows/backend-deploy.yml"
       - "infra/docker-compose.prod.yml"
+      - "infra/deploy.sh"
 
 concurrency:
   group: backend-deploy-${{ github.event.inputs.environment || 'production' }}
@@ -79,14 +80,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Copy prod compose to EC2
+      - name: Copy deploy files to EC2
         uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
           port: ${{ secrets.EC2_SSH_PORT || 22 }}
-          source: "infra/docker-compose.prod.yml"
+          source: "infra/docker-compose.prod.yml,infra/deploy.sh"
           target: ${{ secrets.EC2_APP_DIR }}
           strip_components: 1
 
@@ -107,16 +108,5 @@ jobs:
             set -euo pipefail
             : "${APP_DIR:=~/lie}"
             cd "$APP_DIR"
-
-            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin
-            docker pull "$IMAGE"
-
-            # Run DB migrations from the new image (uses backend.env on EC2 for DATABASE_URL)
-            docker run --rm --env-file "$APP_DIR/backend.env" "$IMAGE" npm run db:deploy
-
-            # Update running services
-            export BACKEND_IMAGE="$IMAGE"
-            docker compose -f docker-compose.prod.yml up -d --remove-orphans
-
-            docker image prune -f
-            docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
+            chmod +x ./deploy.sh
+            APP_DIR="$APP_DIR" IMAGE="$IMAGE" GHCR_USERNAME="$GHCR_USERNAME" GHCR_TOKEN="$GHCR_TOKEN" ./deploy.sh
