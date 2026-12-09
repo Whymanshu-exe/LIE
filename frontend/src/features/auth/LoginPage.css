@@ -2,20 +2,105 @@
 .auth-loading {
   display: grid;
   min-height: 100vh;
+  min-height: 100svh;
   place-items: center;
-  padding: 24px;
+  padding: clamp(20px, 4vw, 48px);
   background: #fff8e7;
   color: #111;
 }
 
-.login-card {
+.login-card,
+.auth-loading-card {
   display: grid;
-  width: min(100%, 480px);
+  width: min(100%, 520px);
   gap: 18px;
   padding: clamp(24px, 5vw, 44px);
   border: 2px solid #111;
   background: #fff;
   box-shadow: 8px 8px 0 #111;
+}
+
+.auth-loading-card {
+  width: min(100%, 560px);
+  gap: 16px;
+  padding: clamp(28px, 5vw, 52px);
+}
+
+.auth-loading-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.auth-loading-card .brand-mark {
+  display: grid;
+  width: 35px;
+  height: 28px;
+  place-items: center;
+  border: 2px solid #111;
+  background: #ffd93d;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.auth-loading-brand .login-eyebrow {
+  margin: 0;
+}
+
+.auth-loading-card h1 {
+  margin: 0;
+  font-size: clamp(28px, 5vw, 40px);
+  line-height: 1.08;
+}
+
+.auth-loading-bar {
+  height: 10px;
+  margin-top: 8px;
+  border: 2px solid #111;
+  background: #f3efe6;
+  overflow: hidden;
+}
+
+.auth-loading-bar-fill {
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: #ffd93d;
+  animation: auth-loading-slide 1.1s ease-in-out infinite;
+}
+
+.auth-loading-skeleton {
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.auth-loading-skeleton span {
+  height: 12px;
+  border: 1px solid #e5dfd2;
+  background: linear-gradient(90deg, #f7f3ea 25%, #efe8d8 50%, #f7f3ea 75%);
+  background-size: 200% 100%;
+  animation: auth-loading-shimmer 1.2s linear infinite;
+}
+
+.auth-loading-skeleton span:nth-child(2) {
+  width: 78%;
+}
+
+.auth-loading-skeleton span:nth-child(3) {
+  width: 56%;
+}
+
+@keyframes auth-loading-slide {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(280%); }
+}
+
+@keyframes auth-loading-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 .login-back {
