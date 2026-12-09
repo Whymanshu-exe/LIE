@@ -68,6 +68,7 @@ model User {
   subjects                     Subject[]
   quizzes                      Quiz[]
   quizAttempts                 QuizAttempt[]
+  userBadges                   UserBadge[]
   sharedClassroomMaterials     ClassroomMaterial[]          @relation("ClassroomMaterialAuthor")
   topicAttemptEvidence         StudentTopicAttempt[]
   topicMasterySummaries        StudentTopicMasterySummary[]
@@ -422,4 +423,15 @@ model ApexAiUsage {
   @@index([userId, createdAt])
   @@index([taskType, createdAt])
   @@map("apex_ai_usage")
+}
+model UserBadge {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  badgeKey  String   @map("badge_key") @db.VarChar(60)
+  awardedAt DateTime @default(now()) @map("awarded_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, badgeKey])
+  @@index([userId])
+  @@map("user_badges")
 }

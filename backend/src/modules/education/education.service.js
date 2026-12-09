@@ -1,6 +1,7 @@
 const { Prisma } = require('@prisma/client');
 const prisma = require('../../config/prisma');
 const httpError = require('../../utils/httpError');
+const badgeService = require('../badges/badge.service');
 
 const publicQuestion = ({ id, orderIndex, prompt, options }) => ({ id, orderIndex, prompt, options });
 
@@ -276,10 +277,20 @@ function createEducationService(database = prisma) {
       return savedAttempt;
     });
 
+    // Badges are awarded after the transaction commits, so the new attempt is counted.
+    // A badge failure must never fail the quiz submission.
+    let newlyAwarded = [];
+    try {
+      newlyAwarded = await badgeService.checkAndAward(userId);
+    } catch (error) {
+      console.error('Badge check failed', error);
+    }
+
     return {
       id: attempt.id,
       scorePercent: attempt.scorePercent,
       submittedAt: attempt.submittedAt,
+      newlyAwarded,
       answers: attempt.answers.map(({ selectedOption, confidence, isCorrect, question }) => ({
         questionId: question.id,
         prompt: question.prompt,
