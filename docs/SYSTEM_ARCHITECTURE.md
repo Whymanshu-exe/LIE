@@ -83,29 +83,29 @@ No application JWT is stored in browser local/session storage. Teacher accounts 
 flowchart TB
     Dev[Developer push to main] --> GH[GitHub Actions]
 
-    subgraph CI["CI/CD"]
-        CI1[backend-ci.yml\nnpm ci + prisma generate/validate\nlint + test + docker build]
-        CD[backend-deploy.yml\nbuild image + push GHCR\nSSH deploy to EC2]
+    subgraph CI["CI"]
+        CI1[backend-ci.yml\ninstall + prisma generate/validate\nlint + test + docker build]
+        PUSH[on push to main:\npush image to GHCR\n(:latest + :sha)]
     end
 
-    GH --> CI1
-    GH --> CD
-    CD --> GHCR[(GHCR\nghcr.io/<owner>/<repo>-backend:sha-<commit>)] 
+    GH --> CI1 --> PUSH
+    PUSH --> GHCR[(GHCR\nghcr.io/<owner>/<repo>-backend:latest)]
 
     subgraph EC2["AWS EC2 (Ubuntu)"]
+        CRON[Cron every 2 min\ninfra/deploy.sh]
         NGINX[Nginx :80/:443\nTLS certbot\nreverse proxy]
         subgraph Compose["Docker Compose (prod)"]
             API2[backend container\nnode src/server.js\n127.0.0.1:3000]
             W2[worker container\nnode src/worker.js]
             R2[(redis:7-alpine)]
         end
-        ENV[/backend.env/]
+        ENV[/backend.env + .deploy.env/]
     end
 
     User[Users / Frontend] -->|HTTPS api.example.com| NGINX
     NGINX -->|proxy_pass| API2
-    CD -->|scp compose + ssh| EC2
-    GHCR -->|docker pull| EC2
+    CRON -->|docker pull :latest\ndigest changed?| GHCR
+    CRON -->|migrate + compose up| Compose
     API2 --> R2
     W2 --> R2
     API2 --> PG2[(PostgreSQL / RDS)]

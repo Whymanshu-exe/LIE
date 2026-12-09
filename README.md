@@ -114,56 +114,32 @@ npm run db:deploy    # prisma migrate deploy
 - Health: `GET /api/v1/health` (and `/api/health`)
 - Base: `/api/v1` (`/auth`, `/users`, `/classrooms`, `/teacher-access`, `/education`, `/apex`, `/badges`)
 
-## Deployment (GitHub Actions -> GHCR -> EC2 + Nginx)
+## Deployment (GitHub Actions -> GHCR -> EC2 pull)
 
 ### Flow
-1. Push to `main` (backend-related paths) triggers CI (`.github/workflows/backend-ci.yml`).
-2. `backend-deploy.yml` builds `backend/Dockerfile`, pushes `ghcr.io/<owner>/<repo>-backend:sha-<commit>` to GHCR.
-3. Workflow copies `infra/docker-compose.prod.yml` to EC2 and runs over SSH:
-   - pulls image, runs `npm run db:deploy` with `backend.env`
-   - starts/updates `backend` + `worker` + `redis` via Docker Compose.
-4. Nginx proxies `80/443 -> 127.0.0.1:3000`.
+1. Push to `main` triggers `backend-ci.yml` (lint/test). On push it also builds and pushes backend image to GHCR (`:latest` + `:sha`).
+2. EC2 cron runs `infra/deploy.sh` every 2 minutes (pull-based): login GHCR, pull `:latest`, skip if digest unchanged, run `prisma migrate deploy`, then `docker compose up -d`.
+3. Nginx proxies `80/443 -> 127.0.0.1:3000`.
 
-### EC2 one-time setup
-```bash
-# packages
-sudo apt update && sudo apt upgrade -y
-sudo apt install -y ca-certificates curl gnupg lsb-release ufw nginx certbot python3-certbot-nginx
+No GitHub-to-EC2 SSH is required.
 
-# docker
-sudo install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
-sudo chmod a+r /etc/apt/keyrings/docker.gpg
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-sudo apt update && sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-sudo usermod -aG docker $USER && newgrp docker
-sudo systemctl enable --now docker nginx
+### EC2 setup (summary)
+- Install Docker + Nginx + Certbot.
+- Put `infra/docker-compose.prod.yml`, `infra/deploy.sh`, and prod `backend.env` in `~/lie`.
+- Create `~/lie/.deploy.env`:
+  ```env
+  IMAGE=ghcr.io/<owner>/<repo>-backend:latest
+  GHCR_USERNAME=<github-username>
+  GHCR_TOKEN=<pat-with-read:packages>
+  APP_DIR=/home/ubuntu/lie
+  ```
+- Add cron:
+  ```cron
+  */2 * * * * cd /home/ubuntu/lie && APP_DIR=/home/ubuntu/lie /home/ubuntu/lie/deploy.sh >> /home/ubuntu/lie/deploy.log 2>&1
+  ```
+- Configure Nginx (`infra/nginx-backend.conf`) + certbot for `api.example.com`.
 
-# app dir + env
-mkdir -p ~/lie
-nano ~/lie/backend.env   # add production env values
-chmod 600 ~/lie/backend.env
-```
-
-Configure Nginx (`/etc/nginx/sites-available/lie-backend`, based on `infra/nginx-backend.conf`), then:
-```bash
-sudo ln -s /etc/nginx/sites-available/lie-backend /etc/nginx/sites-enabled/lie-backend
-sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d api.example.com
-```
-
-### GitHub Actions secrets (Environment: `production`)
-- `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`, `EC2_SSH_PORT` (optional), `EC2_APP_DIR` (e.g. `/home/ubuntu/lie`)
-- `GHCR_USERNAME`, `GHCR_TOKEN` (PAT with `read:packages` for EC2 pull)
-
-### Manual deploy command (EC2)
-```bash
-cd ~/lie
-echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin
-docker pull ghcr.io/<owner>/<repo>-backend:sha-<commit>
-docker run --rm --env-file ./backend.env ghcr.io/<owner>/<repo>-backend:sha-<commit> npm run db:deploy
-BACKEND_IMAGE=ghcr.io/<owner>/<repo>-backend:sha-<commit> docker compose -f docker-compose.prod.yml up -d --remove-orphans
-```
+Full commands: `docs/DEPLOYMENT.md`.
 
 ## Operations
 

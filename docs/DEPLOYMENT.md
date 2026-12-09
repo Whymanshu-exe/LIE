@@ -1,40 +1,39 @@
-# Deployment
+# Deployment (GHCR + EC2 pull-based)
 
-This project deploys the backend via **GitHub Actions -> GHCR -> EC2 (Docker Compose) -> Nginx**.
+Flow: **push to `main` -> GitHub Actions builds & pushes image to GHCR -> EC2 cron pulls latest image and restarts containers** (no GitHub SSH into EC2).
 
 ## Components
 
 - `backend/Dockerfile` - production image (Node 20, Prisma client generated, non-root user).
-- `.github/workflows/backend-ci.yml` - lint/test/build checks.
-- `.github/workflows/backend-deploy.yml` - build/push image and deploy to EC2 over SSH.
-- `.github/workflows/backend-migrate.yml` - manual migration workflow.
+- `.github/workflows/backend-ci.yml` - lint/test; on push to `main` also builds & pushes GHCR image (`:latest` + `:sha`).
 - `infra/docker-compose.prod.yml` - production runtime (backend + worker + redis).
+- `infra/deploy.sh` - EC2 pull/deploy script (cron-friendly, digest check, migrate, compose up).
 - `infra/nginx-backend.conf` - Nginx reverse-proxy template.
 
-## CI/CD flow
+## How it works
 
 ```mermaid
-sequenceDiagram
-    participant Dev as Developer
-    participant GH as GitHub Actions
-    participant GHCR as GHCR
-    participant EC2 as EC2
-
-    Dev->>GH: Push to main (backend paths)
-    GH->>GH: CI: npm ci, prisma generate/validate, lint, test, docker build
-    GH->>GH: Deploy: docker build backend image
-    GH->>GHCR: Push ghcr.io/<repo>-backend:sha-<commit>
-    GH->>EC2: SCP docker-compose.prod.yml
-    GH->>EC2: SSH deploy
-    EC2->>GHCR: docker pull image
-    EC2->>EC2: docker run --rm ... npm run db:deploy
-    EC2->>EC2: BACKEND_IMAGE=... docker compose up -d
+flowchart LR
+    Dev[Push to main] --> GA[GitHub Actions\nbackend-ci.yml]
+    GA --> GHCR[(GHCR\n:latest + :sha)]
+    Cron[EC2 cron every 2 min] --> Pull[docker pull :latest]
+    GHCR --> Pull
+    Pull -->|new digest| Deploy[migrate + docker compose up]
+    Pull -->|same digest| Skip[exit]
 ```
 
-## EC2 one-time setup
+## 1) GitHub (image publish)
+
+`backend-ci.yml` already pushes to GHCR on `main` pushes (`latest` tag). Ensure:
+- Repo Settings → Actions → General → Workflow permissions: **Read and write**.
+- GHCR package visibility/access allows your EC2 pull token (private package needs PAT with `read:packages`).
+
+No EC2 SSH secrets needed.
+
+## 2) EC2 one-time setup
 
 ```bash
-# base packages
+# packages
 sudo apt update && sudo apt upgrade -y
 sudo apt install -y ca-certificates curl gnupg lsb-release ufw nginx certbot python3-certbot-nginx
 
@@ -48,16 +47,20 @@ sudo usermod -aG docker $USER && newgrp docker
 sudo systemctl enable --now docker nginx
 ```
 
-Create app dir and env:
+## 3) App files on EC2
 
 ```bash
 mkdir -p ~/lie
-nano ~/lie/backend.env   # production secrets/config
+cd ~/lie
+# copy these from repo (once, then update when they change):
+# - infra/docker-compose.prod.yml  -> ~/lie/docker-compose.prod.yml
+# - infra/deploy.sh               -> ~/lie/deploy.sh
+nano ~/lie/backend.env
 chmod 600 ~/lie/backend.env
+chmod +x ~/lie/deploy.sh
 ```
 
-Minimum production env:
-
+`~/lie/backend.env`:
 ```env
 NODE_ENV=production
 PORT=3000
@@ -70,7 +73,42 @@ TRUST_PROXY=true
 ADMIN_EMAILS=admin@example.com
 ```
 
-## Nginx + TLS
+## 4) GHCR login + deploy env on EC2
+
+Create a GitHub PAT with `read:packages` (and SSO authorized if needed). Then:
+
+```bash
+# one-time docker login (optional; deploy.sh also logs in)
+echo "<GHCR_PAT>" | docker login ghcr.io -u <github-username> --password-stdin
+
+# deploy script config (secrets)
+cat > ~/lie/.deploy.env << 'ENV'
+IMAGE=ghcr.io/<owner>/<repo>-backend:latest
+GHCR_USERNAME=<github-username>
+GHCR_TOKEN=<ghcr_pat_read_packages>
+APP_DIR=/home/ubuntu/lie
+ENV
+chmod 600 ~/lie/.deploy.env
+```
+
+## 5) Cron auto-deploy
+
+```bash
+crontab -e
+```
+Add:
+```cron
+*/2 * * * * cd /home/ubuntu/lie && APP_DIR=/home/ubuntu/lie /home/ubuntu/lie/deploy.sh >> /home/ubuntu/lie/deploy.log 2>&1
+```
+
+Test once manually:
+```bash
+cd ~/lie
+APP_DIR=/home/ubuntu/lie ./deploy.sh
+tail -n 100 ~/lie/deploy.log
+```
+
+## 6) Nginx + TLS
 
 Use `infra/nginx-backend.conf` as template in `/etc/nginx/sites-available/lie-backend` (set `server_name`).
 
@@ -80,43 +118,20 @@ sudo nginx -t && sudo systemctl reload nginx
 sudo certbot --nginx -d api.example.com
 ```
 
-## GitHub secrets (Environment: `production`)
-
-- `EC2_HOST` - EC2 public IP/DNS
-- `EC2_USER` - SSH user (e.g. `ubuntu`)
-- `EC2_SSH_KEY` - private key PEM
-- `EC2_SSH_PORT` - optional (default 22)
-- `EC2_APP_DIR` - e.g. `/home/ubuntu/lie`
-- `GHCR_USERNAME` - GitHub username
-- `GHCR_TOKEN` - PAT with `read:packages` (for EC2 pull)
-
-## Runtime / auto-deploy
-
-`infra/deploy.sh` is copied to EC2 by the deploy workflow and executed over SSH. It logs into GHCR, pulls the image, runs migrations, and starts compose.
-
-Manual run on EC2:
-```bash
-cd ~/lie
-export IMAGE=ghcr.io/<owner>/<repo>-backend:sha-<commit>
-export GHCR_USERNAME=<github-username>
-export GHCR_TOKEN=<pat-with-read-packages>
-./deploy.sh
-```
-
-Deploy flow on push to `main` (backend paths): GitHub Actions builds image -> pushes GHCR -> copies `deploy.sh` + prod compose -> SSH runs `deploy.sh` on EC2.
-
-## Verification
+## Verify / operate
 
 ```bash
-docker compose -f docker-compose.prod.yml ps
-docker compose -f docker-compose.prod.yml logs -f backend --tail=100
-docker compose -f docker-compose.prod.yml logs -f worker --tail=100
+docker compose -f ~/lie/docker-compose.prod.yml ps
+docker compose -f ~/lie/docker-compose.prod.yml logs -f backend --tail=100
+docker compose -f ~/lie/docker-compose.prod.yml logs -f worker --tail=100
 curl -i https://api.example.com/api/v1/health
+tail -f ~/lie/deploy.log
 ```
 
 ## Notes
 
-- Expose only `80/443` publicly; keep `3000` bound to localhost.
-- `backend.env` must exist on EC2 and is the source of runtime secrets.
-- Use `prisma migrate deploy` for prod; never `migrate reset` on shared DB.
-- IMDSv2-only EC2 is compatible with this deployment flow.
+- `deploy.sh` is idempotent: it exits early when image digest is unchanged.
+- It uses a lock file to avoid overlapping cron runs.
+- Migrations run before container restart (`npm run db:deploy`).
+- Keep `3000` private; expose only Nginx `80/443`. Set `TRUST_PROXY=true`.
+- If `docker-compose.prod.yml` or `deploy.sh` changes in repo, copy the new versions to `~/lie`.
