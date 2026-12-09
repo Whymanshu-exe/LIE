@@ -5,6 +5,7 @@ import api from '../../lib/api';
 import { UserRound } from 'lucide-react';
 import LearningDeckWorkspace, { TeacherLearningMaterialUpload } from './LearningDeckWorkspace';
 import './LearningWorkspace.css';
+import BadgeDisplay from '../Badges/badge_display';
 
 const profileSubjects = ['Mathematics', 'Science', 'Computer Science', 'English'];
 const profileAvatars = Array.from({ length: 8 }, (_, index) => `avatar-${index + 1}`);
@@ -1697,6 +1698,8 @@ function StudentWorkspace({ data, reload, view, user }) {
         </section>
       ) : view === 'student-leaderboard' ? (
         <ClassroomLeaderboard classrooms={data.classrooms} />
+      ) : view === 'student-badges' ? (
+        <BadgeDisplay />
       ) : (
         <div className="student-dashboard-content">
           {error && <p className="workspace-error" role="alert">{error}</p>}
@@ -1784,6 +1787,7 @@ function StudentSidebar({ user, view, onNavigate }) {
     { id: 'student-materials', label: 'Materials' },
     { id: 'student-decks', label: 'Learning decks' },
     { id: 'student-leaderboard', label: 'Leaderboard' },
+    { id: 'student-badges', label: 'Badges' },
     { id: 'student-history', label: 'History' },
     { id: 'profile', label: 'Profile' }
   ];
