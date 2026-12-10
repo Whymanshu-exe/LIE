@@ -4,7 +4,7 @@
   min-height: 100vh;
   min-height: 100svh;
   place-items: center;
-  padding: clamp(20px, 4vw, 48px);
+  padding: clamp(16px, 4vw, 48px);
   background: #fff8e7;
   color: #111;
 }
@@ -13,17 +13,23 @@
 .auth-loading-card {
   display: grid;
   width: min(100%, 520px);
+  min-width: 0;
   gap: 18px;
-  padding: clamp(24px, 5vw, 44px);
+  padding: clamp(20px, 5vw, 44px);
   border: 2px solid #111;
   background: #fff;
   box-shadow: 8px 8px 0 #111;
 }
 
+.login-card > *,
+.auth-loading-card > * {
+  min-width: 0;
+}
+
 .auth-loading-card {
   width: min(100%, 560px);
   gap: 16px;
-  padding: clamp(28px, 5vw, 52px);
+  padding: clamp(22px, 5vw, 52px);
 }
 
 .auth-loading-brand {
@@ -138,9 +144,18 @@
 
 .google-login-control {
   display: grid;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 44px;
   justify-items: start;
   gap: 12px;
+  overflow-x: auto;
+}
+
+.google-login-control > div,
+.google-login-control iframe {
+  max-width: 100% !important;
 }
 
 .login-message--error {
@@ -155,10 +170,26 @@
 
 .login-message code {
   font-size: 12px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .login-role-note {
   padding-top: 16px;
   border-top: 1px solid #ddd;
   font-size: 12px;
+}
+
+@media (max-width: 480px) {
+  .login-page,
+  .auth-loading {
+    padding: 16px;
+  }
+
+  .login-card,
+  .auth-loading-card {
+    gap: 14px;
+    padding: 20px;
+    box-shadow: 5px 5px 0 #111;
+  }
 }
