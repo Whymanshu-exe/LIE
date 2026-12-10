@@ -117,13 +117,9 @@ function Header() {
         id="primary-navigation"
         aria-label="Main navigation"
       >
-        <Link to="/login" onClick={() => setMenuOpen(false)}>The toolkit</Link>
-        <Link to="/login" onClick={() => setMenuOpen(false)}>How it works</Link>
-        <Link
-          state={{ intent: 'teacher' }}
-          to="/login"
-          onClick={() => setMenuOpen(false)}
-        >
+        <Link to="/toolkit" onClick={() => setMenuOpen(false)}>The toolkit</Link>
+        <Link to="/how-it-works" onClick={() => setMenuOpen(false)}>How it works</Link>
+        <Link to="/for-teachers" onClick={() => setMenuOpen(false)}>
           For teachers
         </Link>
         <Link className="mobile-sign-in" to="/login" onClick={() => setMenuOpen(false)}>
