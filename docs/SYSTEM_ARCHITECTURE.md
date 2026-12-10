@@ -123,3 +123,105 @@ flowchart TB
 - Deploy runs `prisma migrate deploy` using the new image before `docker compose up -d`.
 - Same image is used for API and worker (different command).
 - `backend.env` on EC2 holds secrets/DB/Redis/Google/AI config (not committed).
+
+## Reference application diagram (detailed)
+
+```mermaid
+flowchart LR
+    subgraph CLIENT["Client"]
+        U["User Browser<br/>(Student / Teacher / Admin)"]
+    end
+
+    subgraph FE["Frontend (Vercel)"]
+        SPA["React + Vite SPA<br/>lie.hiimanshu.me<br/>axios withCredentials:true"]
+    end
+
+    subgraph EDGE["Edge / Proxy (EC2 Ubuntu)"]
+        NGX["Nginx Reverse Proxy<br/>TLS terminate<br/>api.hiimanshu.me -> 127.0.0.1:3000<br/>TRUST_PROXY=true"]
+    end
+
+    subgraph BE["Backend (Docker: lie-backend image)"]
+        API["Express 5 REST API<br/>node src/server.js :3000<br/>/api/v1/*"]
+        MODS["Modules:<br/>auth, users, classrooms,<br/>education/quizzes, teacher-access,<br/>APEX, badges, health"]
+        WRK["Worker<br/>node src/worker.js<br/>BullMQ consumers<br/>ingestion + deck generation"]
+    end
+
+    subgraph DATA["Data Stores"]
+        PG[("PostgreSQL<br/>Prisma ORM<br/>source of truth")]
+        RD[("Redis (Docker)<br/>BullMQ queue, cache,<br/>rate limiting")]
+    end
+
+    subgraph EXT["External Services"]
+        GOOG["Google Identity Services<br/>ID token verification"]
+        GEM["Gemini API<br/>deck generation / explanations"]
+        B2[("Backblaze B2<br/>private bucket<br/>badge SVGs")]
+    end
+
+    U -->|"loads SPA (HTTPS)"| SPA
+    U -.->|"Google sign-in -> ID token"| GOOG
+    SPA -->|"HTTPS JSON + HttpOnly cookie<br/>(CORS: lie.hiimanshu.me only)"| NGX
+    NGX -->|"HTTP proxy<br/>X-Forwarded-* headers"| API
+    API --- MODS
+    API -->|"verify ID token"| GOOG
+    API -->|"SQL via Prisma<br/>users, sessions, content, decks"| PG
+    API -->|"enqueue jobs,<br/>cache, rate limit"| RD
+    RD -->|"dequeue jobs"| WRK
+    WRK -->|"SQL via Prisma<br/>chunks, decks, job status"| PG
+    WRK -->|"prompt + retrieved chunks<br/>(HTTPS)"| GEM
+    API -->|"generate signed download URL"| B2
+    U -.->|"fetch badge SVG via signed URL"| B2
+
+    classDef sec fill:#fff4e5,stroke:#e08a00,color:#222
+    class NGX,B2 sec
+```
+
+### Reference deployment diagram (detailed)
+
+```mermaid
+flowchart LR
+    subgraph DEV["Developer"]
+        D["Developer<br/>push / merge to main"]
+    end
+
+    subgraph GH["GitHub"]
+        REPO["Repository<br/>(main branch)"]
+        GHA["GitHub Actions<br/>backend-ci.yml<br/>lint -> test -> build"]
+        GHCR[("GHCR<br/>ghcr.io/OWNER/lie-backend<br/>:latest + :sha")]
+    end
+
+    subgraph VERCEL["Frontend Hosting"]
+        VC["Vercel<br/>build Vite SPA<br/>lie.hiimanshu.me<br/>(assumed: Git integration auto-deploy)"]
+    end
+
+    subgraph EC2["AWS EC2 (Ubuntu)"]
+        CRON["cron: every 2 min<br/>runs deploy.sh"]
+        DEPLOY["deploy.sh<br/>1. docker pull :latest<br/>2. compare digest -> skip if unchanged<br/>3. prisma migrate deploy<br/>4. docker compose up -d"]
+        ENV["backend.env<br/>(prod secrets, on host only)"]
+        subgraph DC["Docker Compose"]
+            BEC["backend<br/>server.js :3000"]
+            WKC["worker<br/>worker.js"]
+            RDC["redis"]
+        end
+        NG["Nginx + TLS<br/>api.hiimanshu.me -> 127.0.0.1:3000"]
+    end
+
+    DB[("PostgreSQL<br/>prod database")]
+
+    D -->|"git push / PR merge"| REPO
+    REPO -->|"trigger on push to main"| GHA
+    GHA -->|"docker build + push<br/>(GITHUB_TOKEN auth)"| GHCR
+    REPO -.->|"frontend changes<br/>(assumed: Git integration)"| VC
+    CRON --> DEPLOY
+    DEPLOY -->|"pull image (poll, no inbound webhook)"| GHCR
+    ENV -->|"env_file"| DC
+    DEPLOY -->|"migrations BEFORE restart"| DB
+    DEPLOY -->|"recreate containers"| DC
+    NG --> BEC
+    BEC --> DB
+    WKC --> DB
+    BEC --- RDC
+    WKC --- RDC
+
+    classDef sec fill:#fff4e5,stroke:#e08a00,color:#222
+    class ENV,NG sec
+```
