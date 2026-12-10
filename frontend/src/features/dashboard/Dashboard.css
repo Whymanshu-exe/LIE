@@ -6,6 +6,7 @@
   --blue: #4d96ff;
   --green: #b6e3c9;
   min-height: 100vh;
+  overflow-x: clip;
   background: var(--paper);
   color: var(--ink);
 }
@@ -19,9 +20,10 @@
   z-index: 4;
   top: 0;
   display: flex;
+  flex-wrap: wrap;
   min-height: 68px;
   align-items: center;
-  gap: 18px;
+  gap: 12px 18px;
   padding: 8px 18px;
   border: 2px solid var(--ink);
   background: var(--paper);
@@ -252,6 +254,7 @@
 .student-dashboard,
 .teacher-dashboard {
   width: min(100%, 1500px);
+  min-width: 0;
   margin: 0 auto;
 }
 
@@ -310,6 +313,7 @@
 
 .continue-card {
   display: grid;
+  min-width: 0;
   min-height: 185px;
   grid-template-columns: minmax(0, 1.2fr) minmax(230px, 0.8fr);
   align-items: center;
@@ -318,6 +322,10 @@
   border: 2px solid var(--ink);
   box-shadow: 3px 3px 0 var(--ink);
   background: var(--blue);
+}
+
+.continue-card > * {
+  min-width: 0;
 }
 
 .eyebrow-tag {
@@ -882,6 +890,10 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .teacher-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .student-side-column,
   .teacher-side-column {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -892,7 +904,7 @@
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 767px) {
   .dashboard-header {
     position: relative;
     flex-wrap: wrap;
@@ -966,6 +978,11 @@
     padding: 20px 14px 76px;
   }
 
+  .dashboard-intro,
+  .teacher-heading {
+    flex-wrap: wrap;
+  }
+
   .dashboard-intro h1,
   .teacher-heading h1 {
     font-size: 25px;
@@ -977,7 +994,10 @@
   }
 
   .student-side-column,
-  .teacher-side-column {
+  .teacher-side-column,
+  .teacher-metrics,
+  .course-grid,
+  .teacher-content-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -988,14 +1008,6 @@
 
   .continue-card__progress {
     max-width: 400px;
-  }
-
-  .teacher-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .teacher-content-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .mobile-dashboard-nav {

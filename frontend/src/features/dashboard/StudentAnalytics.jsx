@@ -390,10 +390,10 @@ export default function StudentAnalytics({ attempts = [], onExploreQuizzes }) {
               <>
                 <div className="analytics-chart-wrap">
                   <ResponsiveContainer width="100%" height={Math.max(240, topicChartData.length * 44)}>
-                    <BarChart data={topicChartData} layout="vertical" margin={{ top: 6, right: 20, left: 20, bottom: 6 }}>
+                    <BarChart data={topicChartData} layout="vertical" margin={{ top: 6, right: 16, left: 4, bottom: 6 }}>
                       <CartesianGrid stroke="#e5e1d8" strokeDasharray="3 3" />
                       <XAxis domain={[0, 100]} tick={{ fill: '#111', fontSize: 11 }} type="number" unit="%" />
-                      <YAxis dataKey="name" tick={{ fill: '#111', fontSize: 11 }} type="category" width={130} />
+                      <YAxis dataKey="name" tick={{ fill: '#111', fontSize: 11 }} type="category" width={105} />
                       <Tooltip content={<ChartTooltip />} />
                       <Bar dataKey="displayScore" name="Mastery / Accuracy" radius={[0, 2, 2, 0]} stroke="#111" strokeWidth={1.2}>
                         {topicChartData.map((entry, index) => (
