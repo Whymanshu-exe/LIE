@@ -6,8 +6,10 @@ set -euo pipefail
 #
 # Required env (or set in DEPLOY_ENV_FILE):
 #   IMAGE          e.g. ghcr.io/<owner>/<repo>-backend:latest
+#
+# Auth (required for private GHCR package; optional for public package):
 #   GHCR_USERNAME  GitHub username
-#   GHCR_TOKEN     PAT with read:packages
+#   GHCR_TOKEN     PAT with read:packages (or leave unset/REPLACE_WITH_GITHUB_PAT_READ_PACKAGES for public)
 #
 # Optional:
 #   APP_DIR        default: ~/lie
@@ -36,8 +38,6 @@ log() { printf '[%s] %s\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" "$*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
 
 [[ -n "${IMAGE:-}" ]] || die "IMAGE is required (e.g. ghcr.io/<owner>/<repo>-backend:latest)"
-[[ -n "${GHCR_USERNAME:-}" ]] || die "GHCR_USERNAME is required"
-[[ -n "${GHCR_TOKEN:-}" ]] || die "GHCR_TOKEN is required"
 command -v docker >/dev/null 2>&1 || die "docker is not installed"
 docker compose version >/dev/null 2>&1 || die "docker compose plugin is not installed"
 
@@ -49,8 +49,13 @@ cd "$APP_DIR" || die "APP_DIR not found: $APP_DIR"
 [[ -f "$COMPOSE_FILE" ]] || die "Missing $COMPOSE_FILE in $APP_DIR"
 [[ -f "$ENV_FILE" ]] || die "Missing $ENV_FILE in $APP_DIR"
 
-log "Logging in to GHCR"
-echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin >/dev/null
+if [[ -n "${GHCR_TOKEN:-}" && "${GHCR_TOKEN}" != "REPLACE_WITH_GITHUB_PAT_READ_PACKAGES" ]]; then
+  [[ -n "${GHCR_USERNAME:-}" ]] || die "GHCR_USERNAME is required when GHCR_TOKEN is set"
+  log "Logging in to GHCR"
+  echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin >/dev/null
+else
+  log "Skipping GHCR login (no token/public image)"
+fi
 
 old_digest="$(docker image inspect --format='{{index .RepoDigests 0}}' "$IMAGE" 2>/dev/null || true)"
 

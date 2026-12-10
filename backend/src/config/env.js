@@ -19,7 +19,16 @@ const envSchema = z.object({
   SESSION_TTL_SECONDS: z.coerce.number().int().min(300).max(86400).default(3600),
   TRUST_PROXY: z.enum(['true', 'false']).default('false'),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900000),
-  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100)
+  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
+  // Backblaze B2 (S3-compatible) for badge SVG hosting
+  B2_ENDPOINT: z.string().url().optional(),
+  B2_REGION: z.string().trim().min(1).default('us-west-004'),
+  B2_BUCKET: z.string().trim().min(1).optional(),
+  B2_KEY_ID: z.string().trim().min(1).optional(),
+  B2_APPLICATION_KEY: z.string().trim().min(1).optional(),
+  B2_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(60).max(86400).default(900),
+  B2_PREFER_S3: z.enum(['true','false']).default('false'),
+  BADGE_CDN_BASE_URL: z.string().url().optional()
 });
 
 const result = envSchema.safeParse(process.env);
@@ -45,5 +54,15 @@ module.exports = {
   sessionCookieName: 'beyond_marks_session',
   trustProxy: result.data.TRUST_PROXY === 'true',
   rateLimitWindowMs: result.data.RATE_LIMIT_WINDOW_MS,
-  rateLimitMax: result.data.RATE_LIMIT_MAX
+  rateLimitMax: result.data.RATE_LIMIT_MAX,
+  badgeCdnBaseUrl: result.data.BADGE_CDN_BASE_URL,
+  b2: {
+    endpoint: result.data.B2_ENDPOINT,
+    region: result.data.B2_REGION,
+    bucket: result.data.B2_BUCKET,
+    keyId: result.data.B2_KEY_ID,
+    applicationKey: result.data.B2_APPLICATION_KEY,
+    signedUrlTtlSeconds: result.data.B2_SIGNED_URL_TTL_SECONDS,
+    preferS3: result.data.B2_PREFER_S3 === 'true'
+  }
 };

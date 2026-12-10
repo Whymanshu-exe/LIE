@@ -1,9 +1,20 @@
 // ADJUST: copy the same import line auth.service.js uses for `database`
 const database = require('../../config/prisma');
+const config = require('../../config/env');
 const { BADGES } = require('./badge.definitions');
-const CDN_BASE = (process.env.BADGE_CDN_BASE_URL || '').replace(/\/$/, '');
+const { getBadgeSignedUrl, isConfigured: isB2Configured } = require('./badge.storage');
 
-function badgeImageUrl(key) {
+const CDN_BASE = (config.badgeCdnBaseUrl || process.env.BADGE_CDN_BASE_URL || '').replace(/\/$/, '');
+
+async function badgeImageUrl(key) {
+  if (isB2Configured()) {
+    try {
+      return await getBadgeSignedUrl(key);
+    } catch (error) {
+      // Fall back to static CDN URL if B2 signing fails.
+      console.error(JSON.stringify({ event: 'badge.signed_url_failed', badgeKey: key, errorName: error.name }));
+    }
+  }
   return CDN_BASE ? `${CDN_BASE}/${key}.svg` : null;
 }
 function dayKey(date) {
@@ -49,7 +60,7 @@ async function getBadgesForUser(userId) {
   ]);
   const ownedMap = new Map(owned.map((b) => [b.badgeKey, b.awardedAt]));
 
-  return BADGES.map((badge) => {
+  return Promise.all(BADGES.map(async (badge) => {
     const earned = ownedMap.has(badge.key);
     return {
       key: badge.key,
@@ -57,10 +68,10 @@ async function getBadgesForUser(userId) {
       description: badge.description,
       earned,
       awardedAt: ownedMap.get(badge.key) || null,
-      imageUrl: earned ? badgeImageUrl(badge.key) : null,
+      imageUrl: earned ? await badgeImageUrl(badge.key) : null,
       progress: badge.progress(stats),
     };
-  });
+  }));
 }
 
 // Awards any badge the user has newly earned
