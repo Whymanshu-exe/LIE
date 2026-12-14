@@ -7,7 +7,7 @@ const { z } = require('zod');
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  FRONTEND_ORIGIN: z.string().url().default('http://localhost:5173'),
+  FRONTEND_ORIGIN: z.string().default('http://localhost:5173'),
   DATABASE_URL: z.string().min(1),
   JWT_SECRET: z.string().min(32).optional(),
   GOOGLE_CLIENT_ID: z.string().min(1).optional(),
@@ -38,10 +38,17 @@ if (!result.success) {
   throw new Error(`Invalid environment configuration: ${details}`);
 }
 
+const frontendOrigins = result.data.FRONTEND_ORIGIN
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+frontendOrigins.forEach((origin) => z.string().url().parse(origin));
+
 module.exports = {
   nodeEnv: result.data.NODE_ENV,
   port: result.data.PORT,
-  frontendOrigin: result.data.FRONTEND_ORIGIN,
+  frontendOrigin: frontendOrigins[0],
+  frontendOrigins,
   databaseUrl: result.data.DATABASE_URL,
   jwtSecret: result.data.JWT_SECRET,
   googleClientId: result.data.GOOGLE_CLIENT_ID,

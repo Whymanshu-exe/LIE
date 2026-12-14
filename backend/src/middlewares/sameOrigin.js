@@ -4,7 +4,7 @@ const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 function sameOrigin(req, res, next) {
   const origin = req.get('origin');
-  if (!safeMethods.has(req.method) && origin && origin !== config.frontendOrigin) {
+  if (!safeMethods.has(req.method) && origin && !config.frontendOrigins.includes(origin)) {
     return res.status(403).json({
       success: false,
       message: 'Requests from this origin are not allowed.',
