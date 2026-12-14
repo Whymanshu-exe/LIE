@@ -82,3 +82,5 @@ npm run teacher:promote -- teacher@example.com
 ```text
 GET /api/v1/health
 ```
+
+....
