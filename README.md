@@ -2,6 +2,10 @@
 
 LIE is a full-stack learning platform with Google sign-in, role-based access (student/teacher/admin), classrooms/quizzes, and APEX personalized learning (material upload, background indexing, AI-generated quiz decks, mastery tracking).
 
+## Demo
+
+[Watch the LIE demo video](./LIE_DEMO.mp4)
+
 ## Features
 
 - **Authentication & access**
