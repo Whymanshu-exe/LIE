@@ -4,7 +4,7 @@ LIE is a full-stack learning platform with Google sign-in, role-based access (st
 
 ## Demo
 
-[Watch the LIE demo video](./LIE_DEMO.mp4)
+[![Watch the LIE demo video](./docs/assets/lie-demo-preview.png)](./LIE_DEMO.mp4)
 
 ## Features
 
