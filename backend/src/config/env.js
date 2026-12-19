@@ -40,7 +40,7 @@ if (!result.success) {
 
 const frontendOrigins = result.data.FRONTEND_ORIGIN
   .split(',')
-  .map((origin) => origin.trim())
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 frontendOrigins.forEach((origin) => z.string().url().parse(origin));
 
