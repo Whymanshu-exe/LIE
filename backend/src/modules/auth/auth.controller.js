@@ -23,7 +23,7 @@ async function loginWithGoogle(req, res) {
   res.cookie(config.sessionCookieName, sessionToken, {
     httpOnly: true,
     secure: config.nodeEnv === 'production',
-    sameSite: 'lax',
+    sameSite: config.nodeEnv === 'production' ? 'none' : 'lax',
     path: '/',
     maxAge
   });
@@ -48,7 +48,7 @@ async function logout(req, res) {
   res.clearCookie(config.sessionCookieName, {
     httpOnly: true,
     secure: config.nodeEnv === 'production',
-    sameSite: 'lax',
+    sameSite: config.nodeEnv === 'production' ? 'none' : 'lax',
     path: '/'
   });
 
